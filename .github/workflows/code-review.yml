@@ -21,11 +21,25 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 1
+
+      # frontend/AGENTS.md sends the reviewer to docs inside node_modules, so install the packages.
+      # Install scripts stay off: this job holds the Claude token.
+      - uses: oven-sh/setup-bun@v2
+        if: hashFiles('frontend/bun.lock') != ''
+        with:
+          bun-version-file: frontend/.bun-version
+
+      - name: Install frontend packages without running their scripts
+        if: hashFiles('frontend/bun.lock') != ''
+        working-directory: frontend
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Review
         id: review
@@ -35,7 +49,7 @@ jobs:
           prompt: |
             Review pull request #${{ github.event.pull_request.number }} in ${{ github.repository }} at commit ${{ github.event.pull_request.head.sha }}.
 
-            Read the whole change with `gh pr diff ${{ github.event.pull_request.number }}` and the description with `gh pr view ${{ github.event.pull_request.number }}`. The working tree is checked out at that commit; read files from it for context. Follow any CLAUDE.md or AGENTS.md in the repository that applies to the changed files.
+            Read the whole change with `gh pr diff ${{ github.event.pull_request.number }}` and the description with `gh pr view ${{ github.event.pull_request.number }}`. The working tree is checked out at that commit; read files from it for context. Follow any CLAUDE.md or AGENTS.md in the repository that applies to the changed files. The packages for `frontend/` are installed, so the docs that `frontend/AGENTS.md` points to under `frontend/node_modules` can be read.
 
             Report only issues that should block a merge: bugs, security problems, changes that break the build or tests, loss of data or funds, and clear breaks of the repository's own rules. Leave out style, naming and matters of taste. If you are not sure an issue is real, leave it out.
 
@@ -56,6 +70,7 @@ jobs:
       # Posts the verdict as a comment, and fails the check on "fail" or on no verdict,
       # so a review that did not run never looks like a pass.
       - name: Post the verdict
+        id: verdict
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,7 +92,55 @@ jobs:
           printf '**Claude review: %s** for %s (%s blocking issues)\n\n' "$verdict" "$short" "$issues" > body.md
           printf '%s' "$OUTPUT" | jq -r '.summary' >> body.md
           gh pr comment "$PR" -R "$REPO" --body-file body.md
+          echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
           if [ "$verdict" = "fail" ]; then
             echo "::error::The review found $issues blocking issues."
+            exit 1
+          fi
+
+  # Merges the pull request when the review passes. To hold a pull request back, keep it a draft.
+  # It does not merge if the pull request was closed or turned into a draft, got a new push
+  # during the review, or someone's latest review asks for changes.
+  merge:
+    needs: review
+    if: needs.review.outputs.verdict == 'pass'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Merge
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          info=$(gh pr view "$PR" -R "$REPO" --json state,isDraft,headRefOid --jq '"\(.state) \(.isDraft) \(.headRefOid)"')
+          read -r state draft head <<< "$info"
+          if [ "$state" != "OPEN" ] || [ "$draft" != "false" ] || [ "$head" != "$SHA" ]; then
+            echo "Not merging: state $state, draft $draft, head ${head:0:7} (reviewed ${SHA:0:7})."
+            exit 0
+          fi
+
+          # Each person's latest approve, request-changes or dismissed review counts; comments do not.
+          blockers=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
+            --jq '.[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED") | "\(.user.login) \(.state)"' \
+            | awk '{ last[$1] = $2 } END { for (u in last) if (last[u] == "CHANGES_REQUESTED") print u }' \
+            | sort | paste -sd ' ' -)
+          if [ -n "$blockers" ]; then
+            printf 'The review passed, but this was not merged: changes are requested by %s.\n' "$blockers" > body.md
+            gh pr comment "$PR" -R "$REPO" --body-file body.md
+            exit 0
+          fi
+
+          if ! gh pr merge "$PR" -R "$REPO" --merge --match-head-commit "$SHA" 2> err.txt; then
+            { printf 'The review passed, but the merge failed:\n\n```\n'; cat err.txt; printf '```\n'; } > body.md
+            gh pr comment "$PR" -R "$REPO" --body-file body.md
+            cat err.txt >&2
             exit 1
           fi
