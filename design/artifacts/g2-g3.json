@@ -1,0 +1,31 @@
+{
+  "chain": 11155111,
+  "probed_at": "2026-12-05T08:5xZ",
+  "G2_ssh": {
+    "host_openssh": "9.2p1 Debian-12",
+    "mlkem768x25519_sha256": false,
+    "sntrup761x25519_sha512": true,
+    "verdict": "preflight must accept mlkem (preferred) OR sntrup761; abort only if neither; print negotiated KEX name",
+    "openssl": "3.0.22 — no X25519MLKEM768 group; Venice TLS probe must run from the VM (OpenSSL 3.5+), not the laptop"
+  },
+  "G3_pools": {
+    "weth_usdc_500": "0x3289680dd4d6c10bb19b899729cda5eef58aeff1",
+    "cardinality": 900,
+    "observe_600": "ok",
+    "weth_usdc_3000": "0x6ce0896eae6d4bd668fde41bb784548fb8f59b50",
+    "cardinality_128": 128,
+    "verdict": "TWAP ready on both; 0.05% is the demo pool; no warm-up tx needed"
+  },
+  "G3_ens": {
+    "deployment": "ENSv2 on Sepolia",
+    "eth_registrar": "0xf633e7fc17e2bbe0d0965d18ec1821dcb754a3d3",
+    "eth_registry_v2": "0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4",
+    "universal_resolver_v2_proxy": "0x6d80F2172CFdEc5730fE683860C33d26fC42e6F1",
+    "isAvailable": {
+      "everstrat-agents": true,
+      "everstrat-dao": true,
+      "evst-agents": true
+    },
+    "verdict": "register everstrat-agents.eth through the v2 ETHRegistrar; subnames via the v2 PermissionedRegistry; v1 NameWrapper path is legacy on Sepolia"
+  }
+}
