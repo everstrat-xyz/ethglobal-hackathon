@@ -55,7 +55,7 @@ pnpm txtable <path/to/run-latest.json> ...    # chosen files, in order
 | File | From | State |
 |---|---|---|
 | `design/artifacts/pq-branch.json` | G1 | branch (a), proven locally; Sepolia deploy pending |
-| `design/artifacts/g2-g3.json` | G2, G3 | SSH KEX probe; Sepolia pool, TWAP and ENS facts |
+| `design/artifacts/g2-g3.json` | G2, G3 | SSH KEX probe; Sepolia pool, TWAP, ENS, ERC-8004 registry, `uniswap-ai` pin and OSx plugin builds; feeds `repo/agent-seat/config/sepolia.json` |
 | `design/artifacts/t03-envelope-fork.txt` | T03 | `EnvelopeCondition` on a Sepolia fork, 6/6 |
 | `design/artifacts/t04-agentseat-pq.txt` | T04 | `AgentSeat` with the real ML-DSA-44 verifier and noble signatures, 7/7, local; fork run after T10 |
 | `design/artifacts/tee-kind.json` | G2 | `TBD` |
