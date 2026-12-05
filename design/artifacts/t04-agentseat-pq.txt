@@ -1,0 +1,24 @@
+# T04: AgentSeat branch (a) with the real ML-DSA-44 verifier, local (forge, no fork)
+# base: 2ebe5e6 | forge Version: 1.7.1
+# verifier: test/fixtures/reference.hex sha256 e4969fa61cdd236c3b8f05f48380ee6210f046f12b3de38665b783b1f50b7c27 (same bytes as src/pq/MlDsa44.hex)
+# signatures: test/fixtures/agentseat-pq.json sha256 75ff247a0b8e3bdbb166451d32372dc4c02df3cfe62269a6ac8eda0082182fa0, noble post-quantum 0.7.1, public test seed
+# cmd: forge test --mc AgentSeatRealPqTest -vv
+
+Ran 7 tests for test/AgentSeatRealPq.t.sol:AgentSeatRealPqTest
+[PASS] test_BitFlippedSignatureAttestsFalse() (gas: 39294808)
+[PASS] test_ContextSignatureAttestsFalse() (gas: 13266132)
+[PASS] test_FixtureSignsTheSeatsDigests() (gas: 36223)
+Logs:
+  0xebf92f9dc5915f0379101c210097d7f10d7753f0120e79e814837603f6203aab
+  0xc9c79c18fffb490503b3bf625b8ee2f5586d824d15330df6272de810f386808e
+
+[PASS] test_RealSignatureAttestsThenProposes() (gas: 13403019)
+Logs:
+  attestPQ gas (execution, real verifier) 13266344
+
+[PASS] test_ReplayAfterProposeReverts() (gas: 26440709)
+[PASS] test_SignatureOverAnotherDigestRevertsBadPqSig() (gas: 310293)
+[PASS] test_SplicedSignatureAttestsFalse() (gas: 26282300)
+Suite result: ok. 7 passed; 0 failed; 0 skipped; finished in 81.88ms (242.46ms CPU time)
+
+Ran 1 test suite in 83.02ms (81.88ms CPU time): 7 tests passed, 0 failed, 0 skipped (7 total tests)
