@@ -20,6 +20,7 @@ An AI agent with a real DAO seat: it proposes Uniswap v3 liquidity moves, and an
 | File | What it is |
 |---|---|
 | `design/DESIGN.md` | **Build contract.** Architecture, contracts, envelope rules, permission matrix, PQ decision tree, ENS spec, threat model, demo script. |
+| `frontend/` | Agent Seat demo app (Next.js). It runs in the browser on sample Sepolia data; `frontend/README.md` has the run steps. |
 | `design/SUBMISSION.md` | ETHGlobal form pack: name, tagline, description, sponsor answers, real-vs-simulated table, judge setup steps. |
 | `design/BUILD-TICKETS.md` | Ticket index: 24 tickets and 3 gates as GitHub issues, with the H+16 freeze and the timeline. |
 | `design/DESIGN-claude-r1.md` | First design pass (historical). |
