@@ -107,10 +107,12 @@ contract EnvelopeCondition is IPermissionCondition {
 
         (, Action[] memory a, uint256 failMap) = abi.decode(data[4:], (bytes32, Action[], uint256));
         if (failMap != 0 || a.length < 2 || a.length > maxActions) return false;
-        if (a[0].to != meter || bytes4(a[0].data) != CONSUME_SEL) return false;
+        if (a[0].to != meter || a[0].value != 0 || bytes4(a[0].data) != CONSUME_SEL) return false;
 
         uint256 notional;
         for (uint256 i = 1; i < a.length; i++) {
+            // No action may send the DAO's ETH: it is not metered, and ETH left in the NPM can be taken by anyone via refundETH.
+            if (a[i].value != 0) return false;
             (bool ok, uint256 n) = _check(a[i]);
             if (!ok) return false;
             notional += n;

@@ -1,0 +1,51 @@
+# T03: EnvelopeCondition on a Sepolia fork (G3 pool WETH/USDC 0.05%)
+# 2026-12-05 14:13 UTC, forge 1.7.1, git 47e53bc + working tree
+# SEPOLIA_RPC_URL=<public Sepolia RPC> SEPOLIA_FORK_BLOCK=12276382 forge test --match-path 'test/fork/*' -vv
+
+No files changed, compilation skipped
+Ran 6 tests for test/fork/EnvelopeConditionFork.t.sol:EnvelopeConditionForkTest
+[PASS] test_Fork_HappyBatchExecutes() (gas: 707042)
+Logs:
+  block 12276382
+  pool 0x3289680dD4d6C10bb19b899729cda5eEF58AEfF1
+  wethIsToken0 false
+  twapTick 168752
+  spotTick 168752
+  minted tokenId 235358
+[PASS] test_Fork_HappyBatchPasses() (gas: 194875)
+Logs:
+  block 12276382
+  pool 0x3289680dD4d6C10bb19b899729cda5eEF58AEfF1
+  wethIsToken0 false
+  twapTick 168752
+  spotTick 168752
+[PASS] test_Fork_OffCentreFails() (gas: 176719)
+Logs:
+  block 12276382
+  pool 0x3289680dD4d6C10bb19b899729cda5eEF58AEfF1
+  wethIsToken0 false
+  twapTick 168752
+  spotTick 168752
+[PASS] test_Fork_ValueFails() (gas: 54947)
+Logs:
+  block 12276382
+  pool 0x3289680dD4d6C10bb19b899729cda5eEF58AEfF1
+  wethIsToken0 false
+  twapTick 168752
+  spotTick 168752
+[PASS] test_Fork_WrongPoolFails() (gas: 162357)
+Logs:
+  block 12276382
+  pool 0x3289680dD4d6C10bb19b899729cda5eEF58AEfF1
+  wethIsToken0 false
+  twapTick 168752
+  spotTick 168752
+[PASS] test_Fork_WrongRecipientFails() (gas: 150478)
+Logs:
+  block 12276382
+  pool 0x3289680dD4d6C10bb19b899729cda5eEF58AEfF1
+  wethIsToken0 false
+  twapTick 168752
+  spotTick 168752
+Suite result: ok. 6 passed; 0 failed; 0 skipped; finished in 254.41ms (6.47ms CPU time)
+Ran 1 test suite in 272.64ms (254.41ms CPU time): 6 tests passed, 0 failed, 0 skipped (6 total tests)
