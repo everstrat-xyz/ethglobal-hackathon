@@ -71,7 +71,7 @@ pnpm envelope-validate examples/intent-evil-recipient.json --rpc $SEPOLIA_RPC --
 cast send {AGENT_SPP} "execute(uint256)" <proposalId> --rpc-url $SEPOLIA_RPC --private-key <yours>
 
 # 4. contracts
-cd agent-seat/contracts && forge test
+cd repo/agent-seat/contracts && forge test
 ```
 
 ## Transactions
