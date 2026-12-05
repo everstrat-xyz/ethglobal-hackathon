@@ -158,7 +158,7 @@ contract AgentSeat is PluginCloneable, IMembership {
     bytes32 constant EXECUTE_PERMISSION_ID = keccak256("EXECUTE_PERMISSION");   // DAO's id
     bytes32 public constant TYPEHASH = keccak256(
       "AgentProposal(uint256 chainId,address seat,address spp,uint256 agentId,uint64 keyEpoch,uint256 nonce,bytes32 actionsHash,bytes32 metadataHash,uint64 deadline)");
-    bytes public constant PQ_CTX = "everstrat/agent-proposal/v1";   // FIPS-204 context string
+    // ML-DSA ctx is "" (§3.3): the vendored verifier accepts the empty context only
 
     ISPPMin public spp; IIdentityRegistry8004 public identity; IEnvelope public envelope;
     IGuard public guard; IPQVerifier public verifier;    // verifier == address(0) unless Enforced
@@ -413,7 +413,7 @@ user/cron ──► Hermes: "keep WETH/<stable> LP centred, budget-aware"
 | Guardian keys (`K_h`) | secp256k1 | hardware wallets / team devices | governance approval (Multisig 2-of-3), veto, pause | DAO batch `removeAddresses`/`addAddresses` | **No**, residual |
 | Operator key (`K_op`) | secp256k1 | hardware wallet | funds gas, registers 8004, submits human proposals (Multisig member, 1 of 3) | manual | **No** |
 | Agent ECDSA (`K_ae`) | secp256k1 | VM `keyd` (tmpfs) | Ethereum txs; EIP-712 consent for `setAgentWallet` | `rotate-keys` | **No**; cannot act alone in (a) |
-| Agent PQ (`K_apq`) | ML-DSA-44 (a) / ML-DSA-65 (b, c); FIPS 204 pure, with ctx | VM `keyd` | proposal digest (§3.3) | `rotate-keys` → `keyEpoch++` | **Yes** (enforcement per branch) |
+| Agent PQ (`K_apq`) | ML-DSA-44 (a) / ML-DSA-65 (b, c); FIPS 204 pure, ctx = "" | VM `keyd` | proposal digest (§3.3) | `rotate-keys` → `keyEpoch++` | **Yes** (enforcement per branch) |
 | VM SSH host key (`K_host`) | ed25519 | VM | host auth | per `up` | No (auth); KEX is PQ-hybrid |
 | Operator SSH client key | ed25519 (`sk-ssh-ed25519` if FIDO) | laptop | user auth | manual | No |
 | SSH session keys | ML-KEM-768 + X25519 | ephemeral | confidentiality incl. injected Venice key | per session | **Yes (hybrid)** |
@@ -452,7 +452,7 @@ tx     = AgentSeat.propose(actions, metadata, deadline, pk_apq, pqSig, verifiedO
 | Replay into another DAO/SPP | `seat`, `agentSpp` in digest |
 | Signed ≠ executed actions | `EDIT_PERMISSION` never granted (audited); actions stored at create |
 | Stale intent | `deadline` in `propose`; NPM `deadline` at execute; SPP `maxAdvance` expiry |
-| Domain separation | FIPS-204 context string |
+| Domain separation | `TYPEHASH`, `chainId` and `seat` in the digest; ML-DSA ctx is `""` |
 
 ### 3.4 Verifier decision tree (gate G1, decided by H+5)
 
@@ -488,7 +488,8 @@ H0 ── vendor `eth-act/ml-dsa-fv` reference.hex (Apache-2.0, Lean-proved, EIP
 | verifier interface, inline in `AgentSeat` | all | raw calldata `pk‖σ‖M`, one word back (`1` = valid) |
 | `contracts/src/pq/MlDsa44.hex` + `LICENSE` + `UPSTREAM.md` (repo, commit) | a | runtime bytecode verbatim; deployed in `DeployDao.s.sol` via `create` |
 | `contracts/src/AgentSeat.sol` `attestPQ` + `pqApproval[digest]` (10 min TTL, consumed) | a | the two-tx enforcement |
-| `contracts/test/MlDsa44VerifierProbe.t.sol` + `test/fixtures/` | a | ACVP sigVer vectors pass, bit-flip fails, non-empty ctx fails, gas ≤ schedule, replay of consumed approval reverts |
+| `contracts/test/MlDsa44VerifierProbe.t.sol` + `test/fixtures/` | a | ACVP sigVer vectors pass, bit-flip fails, gas ≤ schedule |
+| `contracts/test/AgentSeatRealPq.t.sol` + `scripts/pq-fixture.ts` | a | noble signatures through `attestPQ` → `propose` on the real bytecode; bit-flip and non-empty ctx attest false; replay of a consumed approval reverts |
 | `packages/keyd/scripts/gen-vectors.ts` | a, b | writes `contracts/test/pq/vectors/{44,65}.json` from `@noble/post-quantum` |
 | `packages/pq-attest/src/base-sepolia.ts` | b | `eth_call` to the Base verifier with explicit gas, returns `{chainId, verifier, block, ok}` |
 | `scripts/g1-probe.sh` | a, b | runs both probes, writes `artifacts/pq-branch.json` `{branch, alg, verifier, chainId, evidence[]}` |
@@ -755,7 +756,7 @@ All diff numbers come from chain reads or the simulation.
 | T2 | **Envelope drain by splitting** | `ExecMeter` cumulative 24h count + notional + min gap; action[0] with `failMap == 0`; `maxProposalsPerDay` in `AgentSeat` | ≤ `maxNotional`/day of exposure changes; funds never leave (`recipient == DAO`) |
 | T3 | **TWAP/spot manipulation inside bounds** | Calm guard at execute; center vs TWAP; min width; cooldown; bound stated in §2.5; mainnet uses 30-min TWAP on deep pools; V5 warns | Thin Sepolia pools are cheap to move (bound in §2.5) |
 | T4 | **Agent key compromise** | In (a) both keys needed; in all branches only in-envelope proposals; veto window; instant pause (agent can self-pause); rotation via humanSPP; pinned commits | One budget window of bounded LP. In (b)/(c) the PQ key adds no protection against ECDSA theft (stated in §3.7). |
-| T5 | **Replay / signature confusion** | Digest binds chainId, seat, spp, agentId, epoch, nonce, actionsHash, metadataHash, deadline; FIPS-204 ctx; no EDIT permission | none known |
+| T5 | **Replay / signature confusion** | Digest binds chainId, seat, spp, agentId, epoch, nonce, actionsHash, metadataHash, deadline; no EDIT permission | none known |
 | T6 | **Governance mis-wiring** (open CREATE_PROPOSAL, DelegateCall target, failsafe map, zero stages, plain EXECUTE left beside the conditional one) | §2.6 matrix in `AgentSeatSetup`, asserted by `audit-permissions.ts` post-deploy and in CI against a fork deploy; condition rejects `failMap ≠ 0` | Bespoke condition unaudited; kept <300 LoC; audited `ExecuteSelectorCondition` does target/selector |
 | T7 | **Guardian griefing / spam** | Veto only stops the agent. DAO-side `removeAddresses` updates `MultisigMemberCondition` in the same block. Spam bounded by `maxProposalsPerDay` + gas + `maxExecs`. Relay has no approve path, so a guardian cannot flip a veto back. | — |
 | T8 | **"Judge distrusts the demo"** | (a) `everfleet verify` reproduces from chain + IPFS; tx table. (b) Tx sender = `agentWallet`. (c) Live negative txs: `EnvelopeViolation`, execute-time failure after tightening. (d) PQ: branch-specific negative (§3.4) + label. (e) Attestation + `REPORT_DATA` recompute; label if not SNP. (f) ENS: capability needs the 8004 identity that ENSIP-25 links; PQ pk fetched from ENS by `verify`; rotation updates ENS atomically. | — |

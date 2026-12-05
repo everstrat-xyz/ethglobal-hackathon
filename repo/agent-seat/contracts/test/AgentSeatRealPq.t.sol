@@ -34,6 +34,9 @@ contract AgentSeatRealPqTest is Test {
     bytes32 fxOtherDigest;
 
     function setUp() public {
+        // The fixture is signed over digests that bind the chain id. Pin it so the suite also passes
+        // under --fork-url (Sepolia would otherwise change every digest).
+        vm.chainId(31337);
         vm.etch(VERIFIER, vm.parseBytes(vm.trim(vm.readFile("test/fixtures/reference.hex"))));
         string memory j = vm.readFile("test/fixtures/agentseat-pq.json");
         pk = vm.parseJsonBytes(j, ".pk");
@@ -82,8 +85,8 @@ contract AgentSeatRealPqTest is Test {
         return seat.propose(_actions(), meta, DEADLINE, pk, sig, "");
     }
 
-    /// The fixture was signed over these digests. If deploy order, the TYPEHASH or the chain id
-    /// changes, they move: rerun scripts/pq-fixture.ts with the two values logged here.
+    /// The fixture was signed over these digests. If deploy order or the TYPEHASH changes, they
+    /// move: rerun scripts/pq-fixture.ts with the two values logged here.
     function test_FixtureSignsTheSeatsDigests() public view {
         bytes32 d = _digest(META);
         bytes32 o = _digest(OTHER_META);
