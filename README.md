@@ -21,7 +21,7 @@ An AI agent with a real DAO seat: it proposes Uniswap v3 liquidity moves, and an
 |---|---|
 | `design/DESIGN.md` | **Build contract.** Architecture, contracts, envelope rules, permission matrix, PQ decision tree, ENS spec, threat model, demo script. |
 | `design/SUBMISSION.md` | ETHGlobal form pack: name, tagline, description, sponsor answers, real-vs-simulated table, judge setup steps. |
-| `design/BUILD-TICKETS.md` | 24 ordered tickets, owners, acceptance checks, H+16 freeze. |
+| `design/BUILD-TICKETS.md` | Ticket index: 24 tickets and 3 gates as GitHub issues, with the H+16 freeze and the timeline. |
 | `design/DESIGN-claude-r1.md` | First design pass (historical). |
 | `design/OWN-NOTES.md` | Operator notes, verified facts, revision history. |
 | `design/aragon-sepolia-addresses.json` | Canonical OSx v1.4.0 Sepolia addresses (factory 0xB815…8e, SPP repo, ConditionFactory 0x988B…db, ENS registrars). |
