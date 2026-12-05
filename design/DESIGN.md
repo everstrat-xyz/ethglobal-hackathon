@@ -29,7 +29,8 @@
 
 ## 0. TL;DR for the operator
 
-- One Aragon OSx v1.4.0 DAO on **Sepolia**, two SPP pipelines: **human** (Safe as manual approval body → timelock stage) and **agent** (optimistic veto stage, then anyone executes). The agent's seat is an OSx plugin, `AgentSeat`, the only address allowed to create proposals on the agent pipeline.
+- One Aragon OSx v1.4.0 DAO on **Sepolia**, two SPP pipelines: **human** (Multisig plugin as automatic approval body → timelock stage) and **agent** (optimistic veto stage, then anyone executes). The agent's seat is an OSx plugin, `AgentSeat`, the only address allowed to create proposals on the agent pipeline.
+- **Aragon all the way down: no Safe in the demo DAO.** Guardians are members of the DAO's own Multisig plugin; the gate on guardian powers is a four-line `MultisigMemberCondition` (live membership, fails closed). Safe survives only as the *advisory* `safe-batch` output for non-Aragon DAOs (§5.5) and as the thing `Migrate.s.sol` replaces on mainnet.
 - **The envelope lives in one place:** a condition on `(DAO, agentSPP, EXECUTE_PERMISSION_ID)`, evaluated at *execution* time against live pool state. `AgentSeat` and the validator re-run it only to fail early.
 - **PQ is hybrid and branch-labelled** (§3.4, decided at H+5 by gate G1): (a) ML-DSA-44 enforced on-chain by proved bytecode in a two-transaction `attestPQ` → `propose` flow; (b) ML-DSA-65 attested by `eth_call` on Base Sepolia and committed on Sepolia; (c) "PQ: logged, not enforced". The demo and README say which branch shipped. Humans and Ethereum itself stay ECDSA.
 - **No mainnet governance migration in this build.** `Migrate.s.sol` + a fork-run log only. Moving a live 5.9 ETH protocol's ownership at 3am to win a hackathon is what our doctrine says we don't do.
@@ -43,7 +44,7 @@
 
 | Pillar | Ships [SHIP] | Stubbed [STUB] | Cut [CUT] |
 |---|---|---|---|
-| **1 Aragon governance** | Sepolia DAO via `DAOFactory`; human SPP (Safe manual approval → timelock); agent SPP (optimistic veto); `AgentSeat` + `AgentSeatSetup`; `EnvelopeCondition` (NPM adapter) wrapping the audited `ExecuteSelectorCondition`; `ExecMeter`; `GuardianRelay` (veto + pause via `SafeOwnerCondition`); `audit-permissions.ts` | `EverstratStrategyAdapter` for the real v3 strategy contracts, tested on a **mainnet fork** only | Executing the mainnet migration (Safe+Timelock → Aragon). Ship `Migrate.s.sol` + fork log. |
+| **1 Aragon governance** | Sepolia DAO via `DAOFactory`; human SPP (Multisig plugin approval → timelock); agent SPP (optimistic veto); `AgentSeat` + `AgentSeatSetup`; `EnvelopeCondition` (NPM adapter) wrapping the audited `ExecuteSelectorCondition`; `ExecMeter`; `GuardianRelay` (veto + pause via `MultisigMemberCondition`); `audit-permissions.ts` | `EverstratStrategyAdapter` for the real v3 strategy contracts, tested on a **mainnet fork** only | Executing the mainnet migration (Safe+Timelock → Aragon). Ship `Migrate.s.sol` + fork log. |
 | **2 Skill repo** | Lean repo `everstrat/dao-lp-skills`: vendored `liquidity-planner` + `swap-planner` (attributed); new `dao-liquidity-planner` (Steps 1–7 kept, 8–9 replaced); `ProposalIntent v1` schema; `@everstrat/envelope-validator` (schema → local rules → **eth_call of the real condition** → simulation *as the SPP*); diff renderer; Safe-batch advisory mode | `dao-swap-planner` (schema only, no swap adapter in the envelope) | v4 positions (envelope rejects v4; `v4-security-foundations` used as review checklist text only), Unichain |
 | **3 CLI fleet** | `everfleet init / up / status / verify / pause` against Aleph + Venice + Hermes + ENS + 8004 + DAO. **Aleph is API-first** (`POST /instances` with a signed message), because both the apt package and the release binary need glibc ≥ 2.38 and the host is 2.36; the CLI stays an optional accelerator. Dry-run default, `--arm` to write. | `rotate-keys` (generates keys in VM, drafts human proposal); `down` (pause + destroy VM + draft revocation); attestation *verification* (real if SEV-SNP, else labelled) | N>1 scheduling (CLI is N-ready, demo N=1), Venice key auto-purchase, Aleph payment automation |
 | **4 PQC** | SSH KEX pinned to `mlkem768x25519-sha256`, fail-closed; ML-DSA agent key generated in-VM; PQ sig over the proposal digest on **every** agent proposal, branch-labelled per §3.4; PQ pk + hash in ENS; key epoch + nonce replay protection | Venice TLS hybrid group: probe and report | ML-DSA-65 *on L1* (163M gas, impossible in one tx), PQ for human signers, SLH-DSA |
@@ -90,12 +91,14 @@ ML-DSA-44 is the only target that can fit L1 at all, and the best implementation
        <label>.dao.eth (OSx registrar-owned, addr → DAO only)
 
   Aragon DAO (ROOT: DAO only)
-   ├─ humanSPP  stage0: Safe (manual Approval, thr 1) → stage1: timelock (no bodies)      EXECUTE: plain
+   ├─ humanSPP  stage0: Multisig plugin (2-of-3 Approval, auto body) → stage1: timelock (no bodies)  EXECUTE: plain
    ├─ agentSPP  stage0: GuardianRelay (manual Veto, vetoThr 1, approvalThr 0, voteDuration=W)  EXECUTE: EnvelopeCondition
    ├─ AgentSeat (only CREATE_PROPOSAL holder on agentSPP; identity + PQ leg + nonce + epoch)
    ├─ EnvelopeCondition (wraps ExecuteSelectorCondition; NPM adapter; TWAP calm guard)
    ├─ ExecMeter (stateful 24h budget; action[0] of every agent batch)
-   └─ GuardianRelay (veto(id), pause(); gated by SafeOwnerCondition(Safe))
+   ├─ Multisig plugin (2-of-3 members = the guardians; holds humanSPP CREATE_PROPOSAL)
+   ├─ MultisigMemberCondition (guardian gate on VETO + PAUSE + humanSPP CREATE_PROPOSAL)
+   └─ GuardianRelay (veto(id), pause(); gated by that condition)
 
   Uniswap v3 Sepolia: Factory, NonfungiblePositionManager, WETH/<stable> pool (G3)
  Base Sepolia (branch b only): MLDSAVerifier (ML-DSA-65), read by eth_call
@@ -106,16 +109,19 @@ ML-DSA-44 is the only target that can fit L1 at all, and the best implementation
 | Power | Who | Primitive | Condition | Speed |
 |---|---|---|---|---|
 | **Propose** LP change | agent (`agentWallet` ECDSA + PQ leg per branch) | `AgentSeat.propose` → `agentSPP.createProposal` (`CREATE_PROPOSAL_PERMISSION_ID` to `AgentSeat` only; install wildcard revoked) | identity + PQ + nonce + envelope pre-check | 1 tx |
-| **Veto** | any single Safe owner | `GuardianRelay.veto(id)` → `agentSPP.reportProposalResult(id, 0, Veto, false)`. Relay is the stage's only body; `vetoThreshold = 1` is an absolute veto and vetoes trump approvals (`docs:3604`). | `(relay, ANY_ADDR, VETO_PERMISSION_ID)` + `SafeOwnerCondition(Safe)` — this, not SPP, restricts who pulls the trigger | 1 tx, instant; valid until the proposal is executed (`docs:3508`) |
+| **Veto** | any single guardian (Multisig member) | `GuardianRelay.veto(id)` → `agentSPP.reportProposalResult(id, 0, Veto, false)`. Relay is the stage's only body; `vetoThreshold = 1` is an absolute veto and vetoes trump approvals (`docs:3604`). | `(relay, ANY_ADDR, VETO_PERMISSION_ID)` + `MultisigMemberCondition(multisig)` — this, not SPP, restricts who pulls the trigger | 1 tx, instant; valid until the proposal is executed (`docs:3508`) |
 | **Execute** | anyone, after W | `agentSPP.execute(id)` (`EXECUTE_PROPOSAL_PERMISSION_ID` → `ANY_ADDR`, install default, `docs:2038`) → `DAO.execute` | **`EnvelopeCondition` on `(DAO, agentSPP, EXECUTE_PERMISSION_ID)`**, live state | 1 tx |
-| **Pause** | any Safe owner **or the agent** | `GuardianRelay.pause()` → `paused = true`, read by `EnvelopeCondition` and `AgentSeat` | `SafeOwnerCondition`; direct grant to current `agentWallet` | instant |
-| **Unpause** | DAO only | `GuardianRelay.unpause()` | — | Safe + timelock |
-| **Change envelope** | DAO only | `EnvelopeCondition.setRule`, `ExecuteSelectorCondition.allowSelectors`, `ExecMeter.setBudget` | `MANAGE_*` held by DAO | Safe + timelock; live for in-flight proposals (§2.3) |
-| **Rotate keys** | DAO only | humanSPP batch (§3.6) | — | Safe + timelock |
+| **Pause** | any guardian **or the agent** | `GuardianRelay.pause()` → `paused = true`, read by `EnvelopeCondition` and `AgentSeat` | `MultisigMemberCondition`; direct grant to current `agentWallet` | instant |
+| **Unpause** | DAO only | `GuardianRelay.unpause()` | — | Multisig 2-of-3 + timelock |
+| **Change envelope** | DAO only | `EnvelopeCondition.setRule`, `ExecuteSelectorCondition.allowSelectors`, `ExecMeter.setBudget` | `MANAGE_*` held by DAO | Multisig + timelock; live for in-flight proposals (§2.3) |
+| **Rotate keys** | DAO only | humanSPP batch (§3.6) | — | Multisig + timelock |
 | **Revoke agent** | fast: any guardian (pause); durable: DAO | pause → humanSPP: `8004.unsetAgentWallet`, `AgentSeat.setAgentKeys(id, 0, epoch+1)`, ENS `agent.status=revoked` | — | instant / timelock |
 | **Permissions / plugins** | DAO only | `ROOT_PERMISSION_ID` held by DAO only; PSP apply via humanSPP | — | timelock |
+| **Add/remove guardian** | DAO only | humanSPP batch: `multisig.addAddresses([...])` / `removeAddresses([...], newThreshold)` (`MANAGE_MEMBERSHIP_PERMISSION_ID` → DAO) | `MultisigMemberCondition` re-reads membership live — no condition redeploy | timelock, then instant |
 
 **Why two SPPs:** a permission holds exactly one condition per `(where, who, permId)`. The human pipeline must execute arbitrary actions; the agent pipeline must never. Two SPP addresses → two EXECUTE grants → the agent one carries the envelope.
+
+**Why a Multisig plugin and not a Safe:** we are leaving Safe. A Safe as an SPP body is a *manual* body — a human must transcribe the proposal into a Safe tx and `reportProposalResult` by hand, and the gate on "who is a guardian" then lives in `SafeOwnerCondition`, i.e. in the Safe's owner list, outside the DAO. An OSx Multisig plugin is an *automatic* body: SPP mirrors the proposal into it, its 2-of-3 approval reports itself, and membership is a DAO permission (`MANAGE_MEMBERSHIP_PERMISSION_ID`) rather than a second governance system. The guardian gate becomes `MultisigMemberCondition` — same shape as `SafeOwnerCondition`, four lines, reads live, fails closed. Safe is not forbidden, just not the default: a DAO that already runs one can still install `SafeOwnerCondition` instead, and non-Aragon DAOs get the `safe-batch` adapter (§5.5).
 
 **Why `ADVANCE`/`EXECUTE_PROPOSAL` stay open to `ANY_ADDR`:** the body results and the envelope are the gate, not the caller (`docs:2048`). Permissionless execution is what lets a judge mint from a random EOA.
 
@@ -326,7 +332,7 @@ contract GuardianRelay is DaoAuthorizable {
 | Param | Demo (Sepolia) | Mainnet recommendation |
 |---|---|---|
 | agentSPP stage0: `voteDuration` = W / `minAdvance` / `maxAdvance` | 300 s / 0 / 7200 s | 24 h / 0 / 72 h |
-| humanSPP stage0 (Safe approval) `voteDuration` / `maxAdvance` | 0 / 7 d | 0 / 14 d |
+| humanSPP stage0 (Multisig approval) `voteDuration` / `maxAdvance` | 0 / 7 d | 0 / 14 d |
 | humanSPP stage1 (timelock) `minAdvance` / `maxAdvance` | 600 s / 7 d | 48 h / 14 d |
 | `twapWindow` / `calmTicks` / `maxCenterDev` | 600 s / 50 / 600 | 1800 s / 30 / 400 |
 | width | 200–4000 ticks | 400–6000 ticks |
@@ -340,7 +346,7 @@ Effective earliest execute on the agent stage = `max(minAdvance, voteDuration)` 
 
 ### 2.6 Plugin-setup permission matrix (final state; `audit-permissions.ts` asserts every row)
 
-`AgentSeatSetup.prepareInstallation(dao, abi.encode(agentSpp, safe, identity, agentId, pqPkHash, pqMode, pqSigLen, verifier, npm, factory, pools[], rules[], budget))` deploys `AgentSeat` (clone), `EnvelopeCondition`, `ExecuteSelectorCondition` and `SafeOwnerCondition` (both via `ConditionFactory`, `deploySafeOwnerCondition(address _safe)` at `docs:7532`), `ExecMeter`, `GuardianRelay`, and returns:
+`AgentSeatSetup.prepareInstallation(dao, abi.encode(agentSpp, multisig, identity, agentId, pqPkHash, pqMode, pqSigLen, verifier, npm, factory, pools[], rules[], budget))` deploys `AgentSeat` (clone), `EnvelopeCondition`, `ExecuteSelectorCondition`, `MultisigMemberCondition(address _multisig)` and `ExecMeter`, `GuardianRelay`, and returns:
 
 | # | Op | where | who | permission | condition |
 |---|---|---|---|---|---|
@@ -352,8 +358,8 @@ Effective earliest execute on the agent stage = `max(minAdvance, voteDuration)` 
 | 6 | Grant | EnvelopeCondition | DAO | `MANAGE_ENVELOPE_PERMISSION_ID` | — |
 | 7 | Grant | ExecuteSelectorCondition | DAO | `MANAGE_SELECTORS_PERMISSION_ID` | — |
 | 8 | Grant | ExecMeter | DAO | `SET_BUDGET_PERMISSION_ID` | — |
-| 9 | GrantWithCondition | GuardianRelay | `ANY_ADDR` | `VETO_PERMISSION_ID` | SafeOwnerCondition(Safe) |
-| 10 | GrantWithCondition | GuardianRelay | `ANY_ADDR` | `PAUSE_PERMISSION_ID` | SafeOwnerCondition(Safe) |
+| 9 | GrantWithCondition | GuardianRelay | `ANY_ADDR` | `VETO_PERMISSION_ID` | MultisigMemberCondition(multisig) |
+| 10 | GrantWithCondition | GuardianRelay | `ANY_ADDR` | `PAUSE_PERMISSION_ID` | MultisigMemberCondition(multisig) |
 | 11 | Grant | GuardianRelay | current `agentWallet` | `PAUSE_PERMISSION_ID` | — (rotated in §3.6) |
 | 12 | Grant | GuardianRelay | DAO | `UNPAUSE_PERMISSION_ID` | — |
 
@@ -372,7 +378,9 @@ Rows 3–4: SPP install grants EXECUTE on the DAO to agentSPP **unconditionally*
 | trusted forwarder, both SPPs | `address(0)` |
 | **`getCurrentConfigIndex() > 0` on both SPPs** | true, and `getStages(idx).length` = 1 (agent) / 2 (human). Else `createProposal` reverts `StageCountZero` (`spp.sol:376-379`). |
 | agentSPP stage0 | bodies = `[{relay, isManual: true, tryAdvance: false, resultType: Veto}]`, `approvalThreshold 0`, `vetoThreshold 1`, `voteDuration W`, `cancelable false`, `editable false` |
-| humanSPP CREATE_PROPOSAL | `ANY_ADDR` with `SafeOwnerCondition(Safe)` (Safe owners propose) |
+| humanSPP CREATE_PROPOSAL | `ANY_ADDR` with `MultisigMemberCondition(multisig)` (only guardians propose) |
+| humanSPP stage0 | bodies = `[{multisig, isManual: false, tryAdvance: true, resultType: Approval}]`, `approvalThreshold 1`, `vetoThreshold 0`, `cancelable false`, `editable false` |
+| `Multisig` plugin | members = the 3 demo guardians, threshold 2; `CREATE_PROPOSAL` open within the member gate; `MANAGE_MEMBERSHIP` → DAO; `UPDATE_SETTINGS` → DAO |
 | `ExecuteSelectorCondition` allowlist | exactly the §2.5 pairs |
 
 Output: `artifacts/permissions.json` + its sha256 in README.
@@ -380,8 +388,8 @@ Output: `artifacts/permissions.json` + its sha256 in README.
 ### 2.7 Bootstrapping the Sepolia DAO
 
 1. `DAOFactory.createDao` with the **Admin plugin** (admin = deployer) and `subdomain = <label>` (gives `<label>.dao.eth` → DAO, registrar-owned).
-2. Off-DAO: `PSP.prepareInstallation` ×3 (humanSPP with its full 2-stage config; agentSPP with **zero stages**; `AgentSeatSetup` referencing agentSPP).
-3. Admin proposal A, one batch: `grant(DAO, PSP, ROOT)` → `applyInstallation(humanSPP)` → `applyInstallation(agentSPP)` → `applyInstallation(AgentSeatSetup)` → `agentSPP.updateStages([{bodies:[relay…], …}])` → `revoke(humanSPP, ANY_ADDR, CREATE_PROPOSAL)` + `grantWithCondition(humanSPP, ANY_ADDR, CREATE_PROPOSAL, SafeOwnerCondition(Safe))` → `revoke(DAO, PSP, ROOT)`. The relay address only exists after step 2's `AgentSeatSetup` prepare, which is why agentSPP starts with zero stages; `updateStages` in the same batch is **mandatory**.
+2. Off-DAO: `PSP.prepareInstallation` ×4 (humanSPP with its full 2-stage config; agentSPP with **zero stages**; `AgentSeatSetup` referencing agentSPP; `MultisigSetup.prepareInstallation` for the guardian plugin) + `MultisigSetup`-prepared membership list of the three demo guardians at threshold 2.
+3. Admin proposal A, one batch: `grant(DAO, PSP, ROOT)` → `applyInstallation(humanSPP)` → `applyInstallation(multisig)` → `applyInstallation(agentSPP)` → `applyInstallation(AgentSeatSetup)` → `agentSPP.updateStages([{bodies:[relay…], …}])` → `humanSPP.updateStages([{bodies:[multisig…], …}])` → `revoke(humanSPP, ANY_ADDR, CREATE_PROPOSAL)` + `grantWithCondition(humanSPP, ANY_ADDR, CREATE_PROPOSAL, MultisigMemberCondition(multisig))` → `grantWithCondition(relay, ANY_ADDR, {VETO,Pause}, MultisigMemberCondition)` (rows 9–10) → `grant(multisig, DAO, MANAGE_MEMBERSHIP)` → `revoke(DAO, PSP, ROOT)`. The relay and condition addresses only exist after step 2's `AgentSeatSetup` prepare, which is why agentSPP starts with zero stages; both `updateStages` calls in the same batch are **mandatory**.
 4. Admin proposal B: PSP uninstall Admin (its dangling `EXECUTE_PROPOSAL` grant is inert, `docs:1979`; audit records it).
 5. `audit-permissions.ts` → `artifacts/permissions.json`. Any red row blocks the demo.
 
@@ -423,8 +431,8 @@ user/cron ──► Hermes: "keep WETH/<stable> LP centred, budget-aware"
 
 | Key | Alg | Lives in | Signs / does | Rotation | PQ? |
 |---|---|---|---|---|---|
-| Safe owner keys (`K_h`) | secp256k1 | hardware wallets | governance, veto, pause | Safe owner swap | **No**, residual |
-| Operator key (`K_op`) | secp256k1 | hardware wallet | funds gas, registers 8004, submits human proposals (Safe owner) | manual | **No** |
+| Guardian keys (`K_h`) | secp256k1 | hardware wallets / team devices | governance approval (Multisig 2-of-3), veto, pause | DAO batch `removeAddresses`/`addAddresses` | **No**, residual |
+| Operator key (`K_op`) | secp256k1 | hardware wallet | funds gas, registers 8004, submits human proposals (Multisig member, 1 of 3) | manual | **No** |
 | Agent ECDSA (`K_ae`) | secp256k1 | VM `keyd` (tmpfs) | Ethereum txs; EIP-712 consent for `setAgentWallet` | `rotate-keys` | **No**; cannot act alone in (a) |
 | Agent PQ (`K_apq`) | ML-DSA-44 (a) / ML-DSA-65 (b, c); FIPS 204 pure, with ctx | VM `keyd` | proposal digest (§3.3) | `rotate-keys` → `keyEpoch++` | **Yes** (enforcement per branch) |
 | VM SSH host key (`K_host`) | ed25519 | VM | host auth | per `up` | No (auth); KEX is PQ-hybrid |
@@ -641,7 +649,7 @@ Reputation **[STUB]**: one `giveFeedback(agentId, …, tag1="tradingYield", tag2
 | Layer | Gate | Revocation | Latency |
 |---|---|---|---|
 | On-chain capability | `ownerOf(agentId)==DAO && getAgentWallet(agentId)==msg.sender && keccak(pqPk)==pqPkHash` | humanSPP: `unsetAgentWallet` or `setAgentKeys(…,0,…)`; transferring the NFT out also clears the wallet | timelock |
-| Brake | `GuardianRelay.paused` in `AgentSeat` and `EnvelopeCondition` | any Safe owner, or the agent | 1 block |
+| Brake | `GuardianRelay.paused` in `AgentSeat` and `EnvelopeCondition` | any guardian, or the agent | 1 block |
 | Discovery / trust | ENS `addr`, `agent.pq.*`, `agent.status`; ENSIP-25 ↔ 8004 two-way link | DAO sets `agent.status=revoked`, clears `addr`, or deletes the subname | timelock |
 | Host access | `agent.ssh.hostkey` + attestation | `down` destroys the VM; new VM → new keys and records | minutes |
 
@@ -751,9 +759,9 @@ The model never emits calldata, out-of-envelope addresses, or a recipient. `comp
 (Every number in the diff comes from chain reads or the simulation; none are typed in.)
 
 ### 5.5 Adopting it without Everstrat
-1. Any OSx DAO: install SPP (agent pipeline), then `AgentSeatSetup` from our PluginRepo with your Safe, pools and limits. Same §2.6 matrix; no hard-coded address.
+1. Any OSx DAO: install SPP (agent pipeline), the Multisig plugin is optional if you already have a governance body, then `AgentSeatSetup` from our PluginRepo with your body address, pools and limits. Same §2.6 matrix; no hard-coded address.
 2. Point the skill at `dao.json` (4 addresses + RPC). Step 0 reads the rest from chain.
-3. **Non-Aragon DAOs (advisory):** `--adapter safe-batch` emits Safe Transaction Builder JSON; V1, V2, V4 (from the Safe) run, V3 skipped, output marked **"advisory: no on-chain envelope"**.
+3. **Non-Aragon DAOs (advisory):** `--adapter safe-batch` emits Safe Transaction Builder JSON; V1, V2, V4 (from the Safe) run, V3 skipped, output marked **"advisory: no on-chain envelope"**. This is the only place Safe survives.
 4. Own agent identity: `everfleet init --parent <your-name>.eth`.
 
 ---
@@ -768,8 +776,8 @@ The model never emits calldata, out-of-envelope addresses, or a recipient. `comp
 | T4 | **Agent key compromise** | In (a) both keys needed; in all branches only in-envelope proposals; veto window; instant pause (agent can self-pause); rotation via humanSPP; pinned commits | One budget window of bounded LP. In (b)/(c) the PQ key adds no protection against ECDSA theft (stated in §3.7). |
 | T5 | **Replay / signature confusion** | Digest binds chainId, seat, spp, agentId, epoch, nonce, actionsHash, metadataHash, deadline; FIPS-204 ctx; no EDIT permission | none known |
 | T6 | **Governance mis-wiring** (open CREATE_PROPOSAL, DelegateCall target, failsafe map, zero stages, plain EXECUTE left beside the conditional one) | §2.6 matrix in `AgentSeatSetup`, asserted by `audit-permissions.ts` post-deploy and in CI against a fork deploy; condition rejects `failMap ≠ 0` | Bespoke condition unaudited; kept <300 LoC; audited `ExecuteSelectorCondition` does target/selector |
-| T7 | **Guardian griefing / spam** | Veto only stops the agent. Safe owner removal updates `SafeOwnerCondition` live. Spam bounded by `maxProposalsPerDay` + gas + `maxExecs`. Relay has no approve path, so a guardian cannot flip a veto back. | — |
-| T8 | **"Judge distrusts the demo"** | (a) `everfleet verify` reproduces from chain + IPFS; tx table. (b) Tx sender = `agentWallet`; no Safe tx in the agent path. (c) Live negative txs: `EnvelopeViolation`, execute-time failure after tightening. (d) PQ: branch-specific negative (§3.4) + label. (e) Attestation + `REPORT_DATA` recompute; label if not SNP. (f) ENS: capability needs the 8004 identity that ENSIP-25 links; PQ pk fetched from ENS by `verify`; rotation updates ENS atomically. | Honest labels beat silent fallbacks |
+| T7 | **Guardian griefing / spam** | Veto only stops the agent. DAO-side `removeAddresses` updates `MultisigMemberCondition` in the same block. Spam bounded by `maxProposalsPerDay` + gas + `maxExecs`. Relay has no approve path, so a guardian cannot flip a veto back. | — |
+| T8 | **"Judge distrusts the demo"** | (a) `everfleet verify` reproduces from chain + IPFS; tx table. (b) Tx sender = `agentWallet`; no Safe tx in the agent path — and no Safe in the DAO either. (c) Live negative txs: `EnvelopeViolation`, execute-time failure after tightening. (d) PQ: branch-specific negative (§3.4) + label. (e) Attestation + `REPORT_DATA` recompute; label if not SNP. (f) ENS: capability needs the 8004 identity that ENSIP-25 links; PQ pk fetched from ENS by `verify`; rotation updates ENS atomically. | Honest labels beat silent fallbacks |
 
 ---
 
@@ -801,7 +809,7 @@ The model never emits calldata, out-of-envelope addresses, or a recipient. `comp
 | 3:05 | (cut to after W) `everfleet execute <id>` from a random EOA | `IncreaseLiquidity`, NFT minted to DAO | **tx #5**, tokenId |
 | 3:40 | `everfleet pause --as guardian1` → `hermes run …` stops at Step 0 | `Paused(guardian1)` | **tx #6** |
 | 3:55 | `everfleet veto <id2> --as guardian2` on a second proposal | `Vetoed`; later `execute` reverts | **tx #7, #8 (failed)** |
-| 4:15 | humanSPP proposal from `up`: Safe approval → timelock → execute | humans signed the envelope | links |
+| 4:15 | humanSPP proposal from `up`: Multisig 2-of-3 approval → timelock → execute | humans signed the envelope | links |
 | 4:35 | ENS app page of `homie.$PARENT`, 8004 entry, repos | — | — |
 
 ### 7.3 `everfleet up` internals (dry-run unless `--arm`)
@@ -816,7 +824,7 @@ everfleet up <name> --parent $PARENT --venice-key-file F [--arm] [--tee snp|sev|
  6 secrets       Venice key → /run/keyd/venice (tmpfs) over the PQ-KEX session
  7 identity      8004.register(agentURI) by op → safeTransferFrom(op, DAO, id)    # transfer BEFORE wallet-set
  8 governance    humanSPP.createProposal([setAgentWallet, AgentSeat.setAgentKeys, ENS setSubnodeRecord + setAddr
-                   + setText×N (incl. ENSIP-25), GuardianRelay grant PAUSE to addr_ae, meter.setBudget]) → Safe tx to sign
+                   + setText×N (incl. ENSIP-25), GuardianRelay grant PAUSE to addr_ae, meter.setBudget]) → Multisig 2-of-3 approval
  9 fund          send gas float to addr_ae
 10 dry-run loop  until AgentSeat.agentId==id && pqPkHash==keccak(pk_apq) && !paused  (armed = chain fact)
 ```
@@ -838,7 +846,7 @@ Resolved since r1: ENSIP-25 format (fact 7), SPP empty params (fact 2), OSx on S
 | # | Question | Default if unanswered |
 |---|---|---|
 | Q1 | Can the Everstrat v3 strategy contracts be redeployed to Sepolia under DAO ownership, and what is the rebalance ABI? | **No.** Demo uses NPM directly; strategy adapter fork-tested only, [STUB]. |
-| Q2 | Sepolia Safe guardians for the demo? | New Sepolia Safe 2-of-3, team keys, labelled "demo guardians". Mainnet 3-of-5 untouched. |
+| Q2 | Sepolia guardians for the demo? | New OSx Multisig plugin, 2-of-3, three team keys, labelled "demo guardians". No Safe. Mainnet 3-of-5 Safe untouched (it is what migration replaces). |
 | Q3 | Demo timings W = 5 min, timelock = 10 min? | **Yes.** Mainnet values documented beside them. |
 | Q4 | Mainnet ENS mirror? | Only if done by H+20; 4 records (ENSIP-25, `agent.dao`, `agent.pq.pkhash`, `url`). |
 | Q5 | Envelope numbers and gas float? | §2.5 demo column; 0.05 ETH gas float. |

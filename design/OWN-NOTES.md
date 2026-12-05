@@ -28,3 +28,12 @@
 - "The agent has a hot key anyway" → envelope caps mean key theft ≠ fund theft; state the max extractable value.
 - "PQ is theatre" → show the gas numbers and where verification actually happens; name the residual ECDSA risk.
 - "Two bolted-on demos" → one story: *a name, a mandate, a receipt*.
+
+## Revision 2026-12-05 (after Arseny): Safe is out of the demo DAO
+
+Decision: **abandon Safe as governance, go Aragon-native.** The operator's target is an Aragon DAO, not a Safe wearing an Aragon coat.
+- Human pipeline stage 0 body = the DAO's **OSx Multisig plugin** (automatic body, 2-of-3 members = demo guardians), not a Safe manual body.
+- Guardian gate = new `MultisigMemberCondition` (7 tests: member passes, outsider/zero fail, membership is live, fails closed when the read reverts, constructor rejects a non-multisig). Replaces `SafeOwnerCondition` on VETO, PAUSE and humanSPP `CREATE_PROPOSAL`.
+- Membership is a DAO permission (`MANAGE_MEMBERSHIP_PERMISSION_ID` → DAO, exercised through the timelocked human pipeline), so the guardian set is governed by the DAO instead of by a second system's owner list.
+- Safe now appears in exactly two places: (1) the advisory `--adapter safe-batch` output so non-Aragon DAOs can still use the skill, (2) `Migrate.s.sol` — the mainnet Safe 3-of-5 is what migration *replaces*, so it must be read, not rebuilt.
+- Superseded above: "Pause: `SafeOwnerCondition` … to the current 5 Safe owners" → `MultisigMemberCondition` to the Multisig members.

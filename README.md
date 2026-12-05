@@ -10,7 +10,7 @@ An AI agent with a real DAO seat: it proposes Uniswap v3 liquidity moves, and an
 
 ## Four pillars
 
-1. **Aragon OSx governance** on Sepolia — the agent proposes through its own plugin with an optimistic guardian-veto stage; the human pipeline keeps Safe approval + timelock.
+1. **Aragon OSx governance** on Sepolia — the agent proposes through its own plugin with an optimistic guardian-veto stage; the human pipeline is Aragon-native too: a Multisig membership plugin as the approval body, then a timelock stage. No Safe anywhere in the demo DAO.
 2. **A skill repo** that forks Uniswap's own `liquidity-planner` logic and turns its output from an app deep link into validated Aragon proposal calldata.
 3. **`everfleet` CLI** — funded wallet → Aleph VM over hybrid ML-KEM SSH → Venice key → Hermes bootstrap → ENS/ERC-8004 identity → envelope grant proposal → attestation.
 4. **Post-quantum hybrid** — ML-DSA proposal signatures, PQ key and SSH host key published in ENS, honest branch labels for what is and is not enforced.

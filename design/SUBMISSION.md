@@ -15,7 +15,7 @@ An AI agent with a real DAO seat: it proposes Uniswap v3 liquidity moves, and an
 
 Everstrat runs Uniswap v3 liquidity strategies for an ETH vault on mainnet. Our house rule is "the model can choose; it can never steal". This project makes that rule a contract.
 
-The agent gets a seat in an Aragon OSx DAO on Sepolia. It proposes through its own plugin, `AgentSeat`, which checks its ERC-8004 identity and a post-quantum ML-DSA signature over the exact actions. Guardians have a veto window; after it, anyone can execute. Execution is gated by `EnvelopeCondition`, an Aragon permission condition that decodes the batch and checks it against live chain state: allowlisted pool, recipient = DAO, tick width, centre vs the pool's own TWAP, a calm guard against spot manipulation, and a 24h budget meter. The agent cannot change these limits; only the human pipeline (Safe approval + timelock) can.
+The agent gets a seat in an Aragon OSx DAO on Sepolia. It proposes through its own plugin, `AgentSeat`, which checks its ERC-8004 identity and a post-quantum ML-DSA signature over the exact actions. Guardians have a veto window; after it, anyone can execute. Execution is gated by `EnvelopeCondition`, an Aragon permission condition that decodes the batch and checks it against live chain state: allowlisted pool, recipient = DAO, tick width, centre vs the pool's own TWAP, a calm guard against spot manipulation, and a 24h budget meter. The agent cannot change these limits; only the human pipeline (Multisig approval + timelock) can.
 
 Uniswap's own `liquidity-planner` skill now emits governance calldata instead of a deep link. The model fills a strict intent schema with no free addresses; a validator asks the real on-chain condition and simulates execution before anything is signed.
 
@@ -81,7 +81,7 @@ cd agent-seat/contracts && forge test
 | 1 | DAO deploy (+ plugin installs, `updateStages`) | Sepolia | `TBD` |
 | 2 | Admin uninstall (deployer loses all power) | Sepolia | `TBD` |
 | 3 | 8004 `register` → `safeTransferFrom` to DAO | Sepolia | `TBD` |
-| 4 | humanSPP: `setAgentWallet`, `setAgentKeys`, ENS records, PAUSE grant (Safe approval → timelock → execute) | Sepolia | `TBD` |
+| 4 | humanSPP: `setAgentWallet`, `setAgentKeys`, ENS records, PAUSE grant (Multisig 2-of-3 approval → timelock → execute) | Sepolia | `TBD` |
 | 5 | `AgentSeat.propose` (happy path) | Sepolia | `TBD` |
 | 6 | `agentSPP.execute` by random EOA → position NFT | Sepolia | `TBD` |
 | 7 | Bypass attempt → `EnvelopeViolation` (failed) | Sepolia | `TBD` |

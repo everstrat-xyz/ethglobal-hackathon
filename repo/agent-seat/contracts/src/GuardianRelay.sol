@@ -26,10 +26,11 @@ interface ISPPMin {
     function state(uint256 proposalId) external view returns (ProposalState);
 }
 
-/// @dev The Aragon permission-condition surface. In the DAO this address is the deployed
-///      SafeOwnerCondition; the relay consults it directly so the auth semantics match OSx
-///      (`isGranted(where = this, who = caller, permissionId, msg.data)`) without inheriting
-///      DaoAuthorizable, which would need the full OSx dependency.
+/// @dev The Aragon permission-condition surface. In the DAO this address is a deployed
+///      `MultisigMemberCondition` (members of the DAO's own Multisig plugin); the relay consults it
+///      directly so the auth semantics match OSx (`isGranted(where = this, who = caller,
+///      permissionId, msg.data)`) without inheriting DaoAuthorizable, which would need the full
+///      OSx dependency.
 interface IPermissionConditionLike {
     function isGranted(address where, address who, bytes32 permissionId, bytes calldata data) external view returns (bool);
 }
@@ -39,7 +40,7 @@ interface IPermissionConditionLike {
 ///         non-bodies are silently ignored. So this contract must be the stage's ONLY configured
 ///         body, must only ever report `Veto`, and must pre-check that the stage is actually
 ///         active — otherwise a premature veto is swallowed and a late one reverts opaquely.
-///         Who may pull the trigger is enforced by the SafeOwnerCondition, never by SPP.
+///         Who may pull the trigger is enforced by the guardian condition, never by SPP.
 contract GuardianRelay {
     error NotActive(ISPPMin.ProposalState state);
     error Unauthorized();

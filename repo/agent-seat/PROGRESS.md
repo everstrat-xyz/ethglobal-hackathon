@@ -11,8 +11,9 @@ Started 2026-12-05 against `design/DESIGN.md`. Deadline 2026-12-06.
 
 - `EnvelopeCondition` + `ExecMeter` written with 14 tests: valid mint passes, and recipient, width, centre, calm (spot vs TWAP), cap, undeclared notional, pause, selector-deny, wrong-pipeline all fail closed; meter counts, caps, enforces cooldown and DAO-only. All five selectors (`mint`, `decreaseLiquidity`, `collect`, `burn`, `approve`) checked against `cast sig` — exact match. Full suite 17/17 green.
 
-- `GuardianRelay` (veto + pause/unpause, SafeOwnerCondition consulted directly, stage-active pre-check) — 7 tests.
-- `AgentSeat` with the two-tx `attestPQ` → `propose` pair — 15 tests: happy path, no-attest, single-use approval, expiry, wrong caller, identity not DAO-owned, wrong pk, bad sig length, paused, expired deadline, envelope violation, failed attest, rate limit, stale epoch, DAO-only keys. 39/39 across 4 suites.
+- `GuardianRelay` (veto + pause/unpause, guardian condition consulted directly, stage-active pre-check) — 7 tests.
+- `MultisigMemberCondition` (Aragon-native guardian gate: live membership on the DAO's Multisig plugin, fails closed, constructor shape-check) — 7 tests. Safe is gone from the demo DAO; it survives only as the advisory `safe-batch` output.
+- `AgentSeat` with the two-tx `attestPQ` → `propose` pair — 15 tests: happy path, no-attest, single-use approval, expiry, wrong caller, identity not DAO-owned, wrong pk, bad sig length, paused, expired deadline, envelope violation, failed attest, rate limit, stale epoch, DAO-only keys. 46/46 across 5 suites.
 
 ## Not done
 
