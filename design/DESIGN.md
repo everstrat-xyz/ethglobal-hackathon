@@ -301,9 +301,9 @@ contract GuardianRelay is DaoAuthorizable {
 | Action `(to, selector)` | Argument rules (all must hold) | Notional counted |
 |---|---|---|
 | `ExecMeter.consume(uint256,bytes32)` | must be action[0]; `declared ≥ Σ notional` | — |
-| `token0.approve`, `token1.approve` | `spender == NPM`; `amount ≤ rules[pool].maxAmountX` | 0 |
+| `token0.approve`, `token1.approve` | `spender == NPM`; `amount ≤ 2^128−1` (the mint row caps real exposure) | 0 |
 | `NPM.mint(MintParams)` | `pool = factory.getPool(t0,t1,fee)`, `rules[pool].allowed`; `recipient == DAO`; `minWidth ≤ upper−lower ≤ maxWidth`; ticks % spacing == 0; `|mid − twapTick| ≤ maxCenterDev`; `|slot0.tick − twapTick| ≤ calmTicks`; WETH-side amount ≤ `maxAmountWeth`; `deadline ≥ block.timestamp` | the WETH side (`amount0` if WETH is `token0`, else `amount1`) |
-| `NPM.decreaseLiquidity` | `NPM.ownerOf(tokenId) == DAO`; pool allowed; calm guard | 0 (exits reduce exposure) |
+| `NPM.decreaseLiquidity` | `NPM.ownerOf(tokenId) == DAO` | 0 (exits reduce exposure) |
 | `NPM.collect` | `ownerOf == DAO`; `recipient == DAO` | 0 |
 | `NPM.burn` | `ownerOf == DAO` | 0 |
 | anything else (`multicall`, `sweepToken`, `refundETH`, `transfer`, `safeTransferFrom`, any call to DAO/plugins/conditions) | not allowlisted in `ExecuteSelectorCondition` → deny | — |
