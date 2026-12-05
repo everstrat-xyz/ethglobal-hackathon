@@ -1,0 +1,31 @@
+# Everstrat Agent Seat demo
+
+The demo runs entirely in the browser. Sepolia proposals, accounts, balances, approvals, and receipts are sample data.
+
+## Run from source
+
+```sh
+bun install --frozen-lockfile
+bun run dev
+```
+
+Open [Agent Seat](http://localhost:3000/agent-seat/).
+
+## Share the demo
+
+Run `bun run build` to generate the static site in `out/`. Serve that directory at the root of a static HTTP host, or share the zip and have testers run the following command from the extracted directory.
+
+```sh
+python3 -m http.server 8080 --bind 127.0.0.1
+```
+
+Open [the local demo](http://127.0.0.1:8080/). The exported site needs only a static HTTP server. No Bun install, wallet, RPC URL, or credentials are required for testers.
+
+## Test paths
+
+- **Agent proposals.** Choose an operation and a scenario. For the full flow, start at Draft, simulate submission, fast-forward review, and confirm execution. Check the sample receipt and WETH budget.
+- **Veto and pause.** Switch to Guardian to veto a pending proposal or pause the agent. Try executing while paused.
+- **DAO governance.** Pick a change, approve as two distinct guardians, fast-forward the timelock, then execute. Use Resume agent to lift a pause. Try the budget change and check the new limit in Agent proposals.
+- **Failures.** Use the scenario picker to try a market move, a WETH budget limit, an exhausted execution count, cooldown, invalid intent, failed signature, or expiry.
+
+`bun run check` runs linting and type checks. `bun test` runs the simulation tests.
