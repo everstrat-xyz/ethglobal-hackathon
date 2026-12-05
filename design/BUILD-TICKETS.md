@@ -42,6 +42,7 @@ The tickets live as GitHub issues; this file is the index, the freeze rule and t
 | T22 | Judge-run check | #25 |
 | T23 | Demo rehearsal ×2 + recording | #26 |
 | T24 | `SUBMISSION.md` fill | #27 |
+| T25 | Envelope support for strategy changes | #28 |
 
 ### ━━━━━━━━ H+16 FEATURE FREEZE ━━━━━━━━
 

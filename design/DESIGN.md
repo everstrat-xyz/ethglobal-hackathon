@@ -645,6 +645,7 @@ The skill ships in a lean repo; a full `uniswap-ai` fork would bury a ~30-file c
 - `git remote add upstream https://github.com/Uniswap/uniswap-ai`; `scripts/sync-upstream.sh` fetches it and diffs `vendor/` against `upstream/<pinned>` paths. CI fails if vendored files drift from the pin.
 - New skill frontmatter credits `liquidity-planner` with the upstream version and commit.
 - Contracts, `everfleet` and `keyd` live in a second repo, `everstrat/agent-seat`, so the skill repo stays usable by DAOs that never run our stack.
+- The skill also compiles `StrategyManager` changes (`addStrategy`, `removeStrategy`, `forceRemoveStrategy`) from the same `ProposalIntent`: one call, human pipeline, no meter, no envelope. Validation reads the strategy's own `navInETH()` and refuses a plain remove above the 10-wei residue. Letting the agent propose strategy changes **inside** the envelope needs SM selectors in `ExecuteSelectorCondition` plus argument rules (§2.5) — ticket T25, not in this build.
 
 ```
 dao-lp-skills/

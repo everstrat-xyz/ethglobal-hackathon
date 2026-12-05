@@ -25,7 +25,7 @@ The agent's name, `homie.{PARENT}`, is owned by the DAO and linked to its ERC-80
 
 ## Sponsor: Uniswap Foundation (≤120 words)
 
-We extended Uniswap's own AI skill, `liquidity-planner`, so a DAO can let an agent manage v3 liquidity without trusting it. Steps 1–7 (pool, TWAP, range, fee tier) are kept; the output stage now compiles a governance proposal of `NonfungiblePositionManager` calls instead of an app link. An on-chain condition reads the pool's TWAP and `slot0` at execution and rejects out-of-range, off-centre or wrong-recipient mints. The skill lives in a lean MIT repo that vendors the upstream skills with attribution, so any DAO can adopt it, including non-Aragon DAOs in advisory Safe-batch mode. For the Uniswap Foundation prize: a real Sepolia position minted to the DAO by a permissionless executor, tx `{TX_MINT}`.
+We extended Uniswap's own AI skill, `liquidity-planner`, so a DAO can let an agent manage v3 liquidity without trusting it. Steps 1–7 (pool, TWAP, range, fee tier) are kept; the output stage now compiles a governance proposal of `NonfungiblePositionManager` calls instead of an app link. An on-chain condition reads the pool's TWAP and `slot0` at execution and rejects out-of-range, off-centre or wrong-recipient mints. The skill lives in a lean MIT repo that vendors the upstream skills with attribution, so any DAO can adopt it, including non-Aragon DAOs in advisory Safe-batch mode. The same intent format also compiles `StrategyManager` add/remove proposals. For the Uniswap Foundation prize: a real Sepolia position minted to the DAO by a permissionless executor, tx `{TX_MINT}`.
 
 ## Sponsor: ENS (≤120 words)
 
