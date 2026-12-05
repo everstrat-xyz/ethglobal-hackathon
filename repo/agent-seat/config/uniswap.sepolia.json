@@ -1,0 +1,8 @@
+{
+  "_note": "Uniswap v3 on Sepolia (DESIGN §2.8). Checked at block 12276557: NPM.factory() and NPM.WETH9() return these; the T03 fork test mints through them.",
+  "chainId": 11155111,
+  "factory": "0x0227628f3F023bb0B980b67D528571c95c6DaC1c",
+  "positionManager": "0x1238536071E1c677A632429e3655c799b22cDA52",
+  "universalRouter": "0x3A9D48AB9751398BbFa63ad67599Bb04e4BdF98b",
+  "weth": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14"
+}
