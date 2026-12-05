@@ -21,14 +21,23 @@ contract MockGuard2 {
 
 contract MockEnvelope {
     bool public allow = true;
+    address public expectWhere;
+    address public expectWho;
     function set(bool a) external { allow = a; }
-    function isGranted(address, address, bytes32, bytes calldata) external view returns (bool) { return allow; }
+    function setExpect(address w, address who) external { expectWhere = w; expectWho = who; }
+    function isGranted(address where, address who, bytes32, bytes calldata) external view returns (bool) {
+        return allow && where == expectWhere && who == expectWho;
+    }
 }
 
 contract MockVerifier {
     bool public ok = true;
     function set(bool v) external { ok = v; }
-    function verify(bytes calldata) external view returns (uint256) { return ok ? 1 : 0; }
+    /// The real verifier is raw-calldata `pk‖σ‖M` and returns one word.
+    fallback() external {
+        uint256 r = ok ? 1 : 0;
+        assembly { mstore(0, r) return(0, 32) }
+    }
 }
 
 contract MockSpp2 {
@@ -65,6 +74,7 @@ contract AgentSeatTest is Test {
         );
         vm.prank(dao);
         seat.setAgentKeys(1, keccak256(pk), 1);
+        env.setExpect(dao, address(spp));
     }
 
     function _actions() internal pure returns (ISPPMin.Action[] memory a) {
@@ -80,7 +90,39 @@ contract AgentSeatTest is Test {
     function _attest(ISPPMin.Action[] memory a, bytes memory meta, uint64 deadline) internal {
         bytes32 d = _digest(a, meta, deadline, seat.nonce());
         vm.prank(agent);
-        seat.attestPQ(d, abi.encodePacked(pk, new bytes(2420), "m"), deadline);
+        seat.attestPQ(d, abi.encodePacked(pk, new bytes(2420), abi.encodePacked(d)), deadline);
+    }
+
+    /// The verifier signs M; M must be the digest or the approval is not bound to the actions.
+    function test_AttestBindsDigest() public {
+        uint64 dl = uint64(block.timestamp + 1 hours);
+        ISPPMin.Action[] memory a = _actions();
+        ISPPMin.Action[] memory other = new ISPPMin.Action[](1);
+        other[0] = ISPPMin.Action(address(0xBAD), 0, "");
+        bytes32 signedDigest = _digest(other, "meta", dl, seat.nonce());
+        bytes32 approvedDigest = _digest(a, "meta", dl, seat.nonce());
+        vm.prank(agent);
+        vm.expectRevert(AgentSeat.BadPqSig.selector);
+        seat.attestPQ(approvedDigest, abi.encodePacked(pk, new bytes(2420), abi.encodePacked(signedDigest)), dl);
+    }
+
+    function test_AttestRejectsMessagelessSignature() public {
+        uint64 dl = uint64(block.timestamp + 1 hours);
+        bytes32 d = _digest(_actions(), "m", dl, seat.nonce());
+        vm.prank(agent);
+        vm.expectRevert(AgentSeat.BadPqSig.selector);
+        seat.attestPQ(d, abi.encodePacked(pk, new bytes(2420)), dl);
+    }
+
+    /// The envelope pre-check must present the SPP as `who`, because that is who executes.
+    function test_EnvelopePrecheckUsesSppAsCaller() public {
+        uint64 dl = uint64(block.timestamp + 1 hours);
+        ISPPMin.Action[] memory a = _actions();
+        _attest(a, "meta", dl);
+        env.setExpect(dao, address(seat)); // wrong `who`
+        vm.prank(agent);
+        vm.expectRevert(AgentSeat.EnvelopeViolation.selector);
+        seat.propose(a, "meta", dl, pk, new bytes(2420), "");
     }
 
     function test_HappyPath() public {

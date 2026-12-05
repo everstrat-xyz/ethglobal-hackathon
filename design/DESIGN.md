@@ -1,39 +1,19 @@
 # DESIGN: Everstrat agentic DAO member ("AgentSeat") — build contract
 
-> r2, 2026-12-05. Spine: `DESIGN-claude-r1.md` (accepted). This file supersedes it. Submissions close 2026-12-06.
+> r2, 2026-12-05. Submissions close 2026-12-06.
 > Companion files: `SUBMISSION.md` (form pack), `BUILD-TICKETS.md` (ordered work).
-> Markers: **[SHIP]** real on Sepolia · **[STUB]** interface + honest placeholder · **[CUT]** not in this build · **[GATE Gn]** decided by an H0 gate whose branches are all specified below. No unbranched assumptions remain.
+> Markers: **[SHIP]** real on Sepolia · **[STUB]** interface + labelled placeholder · **[CUT]** not in this build · **[GATE Gn]** decided by an H0 gate; every branch is specified below.
 > Source refs: `docs:N` = `design/aragon-docs-full.md` line N. `spp.sol:N` = StagedProposalProcessor source line (verified by operator). `8004:N` = `design/eip-8004.md` line N.
 
 ---
 
-## What r1 got wrong
+## 0. TL;DR
 
-| # | r1 said | Reality | Fix in this file |
-|---|---|---|---|
-| W1 | `spp.createProposal(metadata, actions, 0, 0, new bytes[][](0))` with `[VERIFY] empty params ok` | Real signature `createProposal(bytes _metadata, Action[] _actions, uint128 _allowFailureMap, uint64 _startDate, bytes[][] _proposalParams)` (`spp.sol:366`, `docs:24584`, selector `0x35ade049`). Empty `bytes[][]` falls back to empty params (`spp.sol:429`). SPP also has a second overload `(bytes, Action[], uint64, uint64, bytes)` (`docs:24615`), so untyped literals are an overload-resolution hazard. | §2.4: own minimal interface declaring only the 5-arg `bytes[][]` overload, explicit casts, selector asserted in a test. |
-| W2 | ENS tree under `everstrat.eth` on Sepolia | We may not hold it. **And the r2 brief's suggested default does not work either:** the OSx `ENSSubdomainRegistrar` *keeps ownership of every subnode itself and only sets the addr record* (`docs:5144`, `docs:16692`, `registerSubnode` at `docs:16798`). The DAO never owns `<x>.dao.eth`, so it cannot mint `homie.<x>.dao.eth` or write text records. | §4.1: register a **fresh Sepolia `.eth` name at G3** (no name assumed), transfer it to the DAO. `<label>.dao.eth` from `DAOFactory` is kept as a read-only pointer to the DAO address. |
-| W3 | §3.4 "verify H0–H3" on the verifier | Hand-wave. | §3.4: three-branch decision tree (a/b/c), file plan, and the exact claim each branch supports. |
-| W4 | -65 cut because "porting is not a 24h job" | Wrong reason. Pure-Solidity ML-DSA-65 verify is ~163M gas, above the 36M L1 block limit and far above the EIP-7825 per-tx cap (2^24 = 16,777,216, Fusaka). It cannot run in one L1 tx at all. ML-DSA-44 (~1.23M, Fireblocks) is the only benchmarked usable on-chain target. The live Base Sepolia `MLDSAVerifier` is -65. | §1.2 and §3.4 branch (b): -65 is checked by `eth_call` on Base Sepolia, never by a tx. |
-| W5 | Relay calls `reportProposalResult` and assumes failures surface | `reportProposalResult` is **not auth-gated**: any address may call; it reverts if the proposal is missing or the stage is not active, and **silently ignores reports from non-bodies** (`spp.sol:277`, `docs:3507`). Reports **overwrite** until the proposal advances (`docs:3508`). And there is no `getProposalState`; the function is `state(uint256) → ProposalState` (`docs:25123`). | §2.4 `GuardianRelay`: relay is the only configured body, only ever reports `Veto`, and pre-checks `getProposal` + `state` so a premature or late veto reverts with a named error. |
-| W6 | Zero-stage install → `updateStages` described as a comment | SPP reverts `StageCountZero` on create if stages were never set (`spp.sol:376-379`). If `updateStages` is skipped the agent pipeline is dead, silently, until the first propose. | §2.7 + `audit-permissions.ts`: hard post-condition `getCurrentConfigIndex() > 0` and `getStages(idx).length == 1` for both SPPs. |
-| W7 | Revoke `(ANY_ADDR, CREATE_PROPOSAL)` | Correct, but r1 did not say why it is open: install grants it to `ANY_ADDR` **with `SPPRuleCondition`, and no rules = anyone** (`docs:2036`, `docs:2057`). | Audit asserts `isGranted(agentSpp, rand, CREATE_PROPOSAL, "") == false` for a random address, not just "grant row absent". |
-| W8 | "Tightening applies to in-flight proposals immediately" (unqualified) | SPP snapshots **stages and target config** per proposal at creation (`docs:3611`). Only the DAO-side `EXECUTE` condition is live. | §2.3 states which levers are live (envelope, meter, pause, EXECUTE grant) and which are frozen per proposal (stages, target). |
-| W9 | Stage config lacked `maxAdvance` | `Stage` has `maxAdvance` (expiry), validated `voteDuration < maxAdvance` (`docs:3550-3562`). | §2.5 parameter table sets it. |
-| W10 | PAUSE granted to `agentWallet` once | `agentWallet` rotates. A stale grant would let a retired key keep a (harmless) brake, and the new key would have none. | §3.6 rotation batch revokes old / grants new. |
-| W11 | Gas and cost presented as figures (`~1.6M`, `0.0017 ETH`) | Estimates, not measurements. | Labelled *est.*; measured values go in `SUBMISSION.md` as `TBD` until a tx exists. |
-| W12 | Skill repo as a full fork of `Uniswap/uniswap-ai` | 400-file diff, bun CI and evals judges must wade through. | §5.1: lean new repo, vendored skills with attribution, `upstream` remote. |
-| W13 | ERC-8004 and OSx addresses implied/hard-coded | Must come from config. | §2.8: generated `config/sepolia.json` from `@aragon/osx-commons-configs@1.4.6`; zero addresses in `src/`. |
-
----
-
-## 0. TL;DR for the operator
-
-- One Aragon OSx v1.4.0 DAO on **Sepolia**, two SPP pipelines: **human** (Multisig plugin as automatic approval body → timelock stage) and **agent** (optimistic veto stage, then anyone executes). The agent's seat is an OSx plugin, `AgentSeat`, the only address allowed to create proposals on the agent pipeline.
-- **Aragon all the way down: no Safe in the demo DAO.** Guardians are members of the DAO's own Multisig plugin; the gate on guardian powers is a four-line `MultisigMemberCondition` (live membership, fails closed). Safe survives only as the *advisory* `safe-batch` output for non-Aragon DAOs (§5.5) and as the thing `Migrate.s.sol` replaces on mainnet.
-- **The envelope lives in one place:** a condition on `(DAO, agentSPP, EXECUTE_PERMISSION_ID)`, evaluated at *execution* time against live pool state. `AgentSeat` and the validator re-run it only to fail early.
-- **PQ is hybrid and branch-labelled** (§3.4, decided at H+5 by gate G1): (a) ML-DSA-44 enforced on-chain by proved bytecode in a two-transaction `attestPQ` → `propose` flow; (b) ML-DSA-65 attested by `eth_call` on Base Sepolia and committed on Sepolia; (c) "PQ: logged, not enforced". The demo and README say which branch shipped. Humans and Ethereum itself stay ECDSA.
-- **No mainnet governance migration in this build.** `Migrate.s.sol` + a fork-run log only. Moving a live 5.9 ETH protocol's ownership at 3am to win a hackathon is what our doctrine says we don't do.
+- One Aragon OSx v1.4.0 DAO on **Sepolia** with two SPP pipelines: **human** (Multisig plugin as automatic approval body → timelock stage) and **agent** (optimistic veto stage, then anyone executes). The agent's seat is an OSx plugin, `AgentSeat`, the only address allowed to create proposals on the agent pipeline.
+- Guardians are the Multisig plugin's members; a four-line `MultisigMemberCondition` (live membership, fails closed) gates their powers.
+- The envelope is a condition on `(DAO, agentSPP, EXECUTE_PERMISSION_ID)`, evaluated at **execution** against live pool state. `AgentSeat` and the validator re-run it to fail early.
+- PQ is hybrid, with the branch set by gate G1 at H+5 (§3.4): (a) ML-DSA-44 enforced on-chain by proved bytecode in a two-transaction `attestPQ` → `propose` flow; (b) ML-DSA-65 attested by `eth_call` on Base Sepolia and committed on Sepolia; (c) "PQ: logged, not enforced". Guardian keys and Ethereum itself stay ECDSA.
+- Mainnet governance (a live protocol holding 5.9 ETH) is not migrated; the deliverable is `Migrate.s.sol` and a fork-run log.
 - Three H0 gates can change scope: **G1** verifier, **G2** Aleph + PQ SSH, **G3** Sepolia chain facts (OSx config, live pool, ENS name, 8004 registry). Each has a deadline and a labelled fallback (§1.3).
 
 ---
@@ -53,21 +33,21 @@ Also cut: x402 per-call payment (roadmap only).
 
 ### 1.2 PQ algorithm choice
 
-ML-DSA-44 is the only target that can fit L1 at all, and the best implementation of it is not Fireblocks' — it is `eth-act/ml-dsa-fv` (Ethereum Foundation applied-cryptography team): Apache-2.0, **formally verified in Lean 4** with a proved gas bound, EIP-8355 calldata (`pk‖σ‖M`), **12.95M gas measured** for an empty message. That fits under the 16.78M per-tx cap but leaves only ~3.8M for the rest of the call, so branch (a) is a **two-transaction pattern**: `attestPQ(digest, pk, sig)` (verify tx, ephemeral 10-minute approval consumed by `propose`) then `propose` (~1.2M). ML-DSA-65 costs ~163M gas in pure Solidity: above the 36M block limit and the 16.78M per-tx cap. So:
+ML-DSA-44 is the only parameter set that fits L1. The verifier is `eth-act/ml-dsa-fv` (Ethereum Foundation applied-cryptography team): Apache-2.0, **formally verified in Lean 4** with a proved gas bound, EIP-8355 calldata (`pk‖σ‖M`), **12.95M gas measured** for an empty message. That is under the 16.78M per-tx cap (EIP-7825, 2^24 = 16,777,216, Fusaka) and leaves ~3.8M, so branch (a) uses two transactions: `attestPQ(digest, pk, sig)` (verify; 10-minute approval consumed by `propose`), then `propose` (~1.2M). ML-DSA-65 costs ~163M gas in pure Solidity, above the 36M L1 block limit and the per-tx cap.
 - Branch (a): key = **ML-DSA-44**, enforced on Sepolia.
 - Branch (b): key = **ML-DSA-65**, matching the live Base Sepolia verifier; checked by `eth_call` there.
-- Branch (c): key = **ML-DSA-65** (the brief's target; no gas constraint applies off-chain).
+- Branch (c): key = **ML-DSA-65** (no gas constraint off-chain).
 
-`keyd` supports both via `@noble/post-quantum` (`ml_dsa44` / `ml_dsa65`); ENS `agent.pq.alg` states the algorithm, so changing it later is a key rotation, not a redesign.
+`keyd` supports both via `@noble/post-quantum` (`ml_dsa44` / `ml_dsa65`). ENS `agent.pq.alg` states the algorithm; changing it is a key rotation.
 
 ### 1.3 Gates and kill-risks
 
 | # | Gate / risk | Pass check | Deadline | Fallback (labelled in UI + README) |
 |---|---|---|---|---|
-| **G1** | PQ verifier interop | §3.4 tree; `artifacts/pq-branch.json` written | **H+5** | **PASSED locally 05.12 → branch (a):** `eth-act/ml-dsa-fv` bytecode deployed via `vm.etch`, **46/46 fixtures** (14 valid → `1`, 32 negatives incl. 20 bit-flips/truncations/hint cases → `0`), **13.06M gas measured**, under the 16.78M cap. Test `contracts/test/MlDsa44VerifierProbe.t.sol`. Remaining: deploy to Sepolia, then wire `attestPQ`. |
-| **G2** | Aleph confidential VM + PQ SSH | `ssh -o KexAlgorithms=<negotiated>` into the VM succeeds; `artifacts/tee-kind.json` ∈ {`aleph:sev-snp`, `aleph:sev`, `none`} | **H+8** | SEV without SNP → "image measured, key binding unattested". No confidential VM → regular Aleph VM, `tee: none`. No Aleph at all → any VPS, `tee: none`, Aleph listed as not shipped. **Probed 05.12:** this host runs OpenSSH 9.2 — **no `mlkem768x25519-sha256`**, but `sntrup761x25519-sha512` is present. Preflight accepts either (mlkem preferred) and prints the negotiated name; abort only if neither. OpenSSL 3.0.22 here has no `X25519MLKEM768`, so the Venice TLS probe runs from the VM (3.5+), never the laptop. Aleph tooling: apt package and prebuilt binary both fail on glibc 2.36 (`libc6 >= 2.39`) — everfleet uses the documented REST API, not the binary. |
+| **G1** | PQ verifier interop | §3.4 tree; `artifacts/pq-branch.json` written | **H+5** | **PASSED locally 05.12 → branch (a):** `eth-act/ml-dsa-fv` bytecode placed via `vm.etch`, **46/46 fixtures** (14 valid → `1`, 32 negatives incl. 20 bit-flips/truncations/hint cases → `0`), **13.06M gas measured**, under the 16.78M cap. Test `contracts/test/MlDsa44VerifierProbe.t.sol`. Remaining: deploy to Sepolia, wire `attestPQ`. |
+| **G2** | Aleph confidential VM + PQ SSH | `ssh -o KexAlgorithms=<negotiated>` into the VM succeeds; `artifacts/tee-kind.json` ∈ {`aleph:sev-snp`, `aleph:sev`, `none`} | **H+8** | SEV without SNP → "image measured, key binding unattested". No confidential VM → regular Aleph VM, `tee: none`. No Aleph at all → any VPS, `tee: none`, Aleph listed as not shipped. **Probed 05.12:** this host runs OpenSSH 9.2, which lacks `mlkem768x25519-sha256` and has `sntrup761x25519-sha512`. Preflight accepts either (mlkem preferred) and prints the negotiated name; abort only if neither. OpenSSL 3.0.22 here has no `X25519MLKEM768`, so the Venice TLS probe runs from the VM (3.5+), not the laptop. Aleph tooling: apt package and prebuilt binary both fail on glibc 2.36 (`libc6 >= 2.39`); `everfleet` uses the documented REST API. |
 | **G3** | Sepolia chain facts | `config/sepolia.json` generated from `osx-commons-configs`; chosen pool passes `observe([600,0])`; ENS parent registered and owned by deployer; 8004 registry address recorded with `canonical: true/false` | **H+2** | **Closed 05.12:** WETH/USDC 0.05% `0x3289…eff1` (cardinality 900) and 0.3% `0x6ce0…9b50` (128) both answer `observe` → TWAP ready, no warm-up. All three ENS labels available on ENSv2; register `everstrat-agents.eth` via ETHRegistrar `0xf633…a3d3`. 8004: canonical Sepolia deployment if found, else self-deploy labelled. |
-| R4 | SPP/PSP wiring wrong | `audit-permissions.ts` all rows green (§2.6) | **H+10** | None. Correctness; fix it. |
+| R4 | SPP/PSP wiring wrong | `audit-permissions.ts` all rows green (§2.6) | **H+10** | None; must pass. |
 | R5 | Venice TLS has no hybrid group | probe result | n/a | Reported in `status`; no PQ claim for inference traffic. |
 
 ---
@@ -109,7 +89,7 @@ ML-DSA-44 is the only target that can fit L1 at all, and the best implementation
 | Power | Who | Primitive | Condition | Speed |
 |---|---|---|---|---|
 | **Propose** LP change | agent (`agentWallet` ECDSA + PQ leg per branch) | `AgentSeat.propose` → `agentSPP.createProposal` (`CREATE_PROPOSAL_PERMISSION_ID` to `AgentSeat` only; install wildcard revoked) | identity + PQ + nonce + envelope pre-check | 1 tx |
-| **Veto** | any single guardian (Multisig member) | `GuardianRelay.veto(id)` → `agentSPP.reportProposalResult(id, 0, Veto, false)`. Relay is the stage's only body; `vetoThreshold = 1` is an absolute veto and vetoes trump approvals (`docs:3604`). | `(relay, ANY_ADDR, VETO_PERMISSION_ID)` + `MultisigMemberCondition(multisig)` — this, not SPP, restricts who pulls the trigger | 1 tx, instant; valid until the proposal is executed (`docs:3508`) |
+| **Veto** | any single guardian (Multisig member) | `GuardianRelay.veto(id)` → `agentSPP.reportProposalResult(id, 0, Veto, false)`. Relay is the stage's only body; `vetoThreshold = 1` is an absolute veto and vetoes trump approvals (`docs:3604`). | `(relay, ANY_ADDR, VETO_PERMISSION_ID)` + `MultisigMemberCondition(multisig)` (SPP does not restrict the caller) | 1 tx, instant; valid until the proposal is executed (`docs:3508`) |
 | **Execute** | anyone, after W | `agentSPP.execute(id)` (`EXECUTE_PROPOSAL_PERMISSION_ID` → `ANY_ADDR`, install default, `docs:2038`) → `DAO.execute` | **`EnvelopeCondition` on `(DAO, agentSPP, EXECUTE_PERMISSION_ID)`**, live state | 1 tx |
 | **Pause** | any guardian **or the agent** | `GuardianRelay.pause()` → `paused = true`, read by `EnvelopeCondition` and `AgentSeat` | `MultisigMemberCondition`; direct grant to current `agentWallet` | instant |
 | **Unpause** | DAO only | `GuardianRelay.unpause()` | — | Multisig 2-of-3 + timelock |
@@ -119,11 +99,11 @@ ML-DSA-44 is the only target that can fit L1 at all, and the best implementation
 | **Permissions / plugins** | DAO only | `ROOT_PERMISSION_ID` held by DAO only; PSP apply via humanSPP | — | timelock |
 | **Add/remove guardian** | DAO only | humanSPP batch: `multisig.addAddresses([...])` / `removeAddresses([...], newThreshold)` (`MANAGE_MEMBERSHIP_PERMISSION_ID` → DAO) | `MultisigMemberCondition` re-reads membership live — no condition redeploy | timelock, then instant |
 
-**Why two SPPs:** a permission holds exactly one condition per `(where, who, permId)`. The human pipeline must execute arbitrary actions; the agent pipeline must never. Two SPP addresses → two EXECUTE grants → the agent one carries the envelope.
+**Two SPPs:** a permission holds exactly one condition per `(where, who, permId)`. The human pipeline executes arbitrary actions and the agent pipeline must not, so each SPP gets its own EXECUTE grant and only the agent's carries the envelope.
 
-**Why a Multisig plugin and not a Safe:** we are leaving Safe. A Safe as an SPP body is a *manual* body — a human must transcribe the proposal into a Safe tx and `reportProposalResult` by hand, and the gate on "who is a guardian" then lives in `SafeOwnerCondition`, i.e. in the Safe's owner list, outside the DAO. An OSx Multisig plugin is an *automatic* body: SPP mirrors the proposal into it, its 2-of-3 approval reports itself, and membership is a DAO permission (`MANAGE_MEMBERSHIP_PERMISSION_ID`) rather than a second governance system. The guardian gate becomes `MultisigMemberCondition` — same shape as `SafeOwnerCondition`, four lines, reads live, fails closed. Safe is not forbidden, just not the default: a DAO that already runs one can still install `SafeOwnerCondition` instead, and non-Aragon DAOs get the `safe-batch` adapter (§5.5).
+**Guardian body:** the OSx Multisig plugin is an automatic SPP body. SPP mirrors the proposal into it and the 2-of-3 approval reports itself, so no human transcribes proposals or calls `reportProposalResult`. Membership is a DAO permission (`MANAGE_MEMBERSHIP_PERMISSION_ID`). `MultisigMemberCondition` has the same shape as `SafeOwnerCondition`; a DAO that already runs a Safe can install `SafeOwnerCondition` instead.
 
-**Why `ADVANCE`/`EXECUTE_PROPOSAL` stay open to `ANY_ADDR`:** the body results and the envelope are the gate, not the caller (`docs:2048`). Permissionless execution is what lets a judge mint from a random EOA.
+**`ADVANCE`/`EXECUTE_PROPOSAL` open to `ANY_ADDR`:** body results and the envelope gate execution (`docs:2048`), so a judge can mint from a random EOA.
 
 ### 2.3 Where the envelope lives
 
@@ -135,9 +115,9 @@ ML-DSA-44 is the only target that can fit L1 at all, and the best implementation
        abi.encodeCall(execute,(0, actions, 0)))                      → EnvelopeCondition.isGranted(…, msg.data)
 ```
 
-- At `EXECUTE` because the execute call carries the final actions and runs against final state (TWAP, spot, meter, pause).
-- The condition is `view`; counting lives in `ExecMeter.consume`, **mandatory action[0]**; the condition forces `allowFailureMap == 0`, so a meter revert reverts the batch.
-- Target+selector allowlisting is delegated to the audited `ExecuteSelectorCondition`; our code only adds argument rules.
+- The check sits at `EXECUTE` because that call carries the final actions and runs against final state (TWAP, spot, meter, pause).
+- The condition is `view`; counting lives in `ExecMeter.consume`, **mandatory action[0]**. The condition forces `allowFailureMap == 0`, so a meter revert reverts the batch.
+- The audited `ExecuteSelectorCondition` does target+selector allowlisting; `EnvelopeCondition` adds argument rules.
 
 **Live vs frozen levers for an in-flight agent proposal:**
 
@@ -160,7 +140,8 @@ interface ISPPMin {
                       Action[] actions; IPlugin.TargetConfig targetConfig; }      // docs:25820
     function createProposal(bytes calldata _metadata, Action[] calldata _actions,
         uint128 _allowFailureMap, uint64 _startDate, bytes[][] calldata _proposalParams)
-        external returns (uint256 proposalId);                                    // spp.sol:366, sel 0x35ade049
+        external returns (uint256 proposalId);                         // spp.sol:366, docs:24584, sel 0x35ade049
+    // other overload: (bytes, Action[], uint64, uint64, bytes), docs:24615
     function reportProposalResult(uint256 _proposalId, uint16 _stageId, ResultType _resultType, bool _tryAdvance) external; // spp.sol:277
     function state(uint256 _proposalId) external view returns (ProposalState);    // docs:25123
     function getProposal(uint256 _proposalId) external view returns (Proposal memory);
@@ -296,24 +277,22 @@ contract ExecMeter is DaoAuthorizable {
 ```
 
 ```solidity
-// GuardianRelay.sol — the agent stage's ONLY body, and the brake.
-// SPP accepts reports from anyone and silently drops non-body reports (spp.sol:277), and a body's
-// report overwrites its previous one (docs:3508). So: relay is the configured body, has NO approve path,
-// and pre-checks state so a bad veto reverts loudly instead of being swallowed.
+// GuardianRelay.sol — the agent stage's ONLY body, and the pause switch.
+// SPP accepts reports from anyone and silently drops non-body reports (spp.sol:277, docs:3507); a body's
+// report overwrites its previous one until the proposal advances (docs:3508). The relay therefore has no
+// approve path and pre-checks state, so a premature or late veto reverts with a named error.
 contract GuardianRelay is DaoAuthorizable {
-    bool public paused; ISPPMin public immutable agentSpp;
+    bool public paused; address public agentWallet; ISPPMin public immutable agentSpp;
     function veto(uint256 id) external auth(VETO_PERMISSION_ID) {
-        ISPPMin.Proposal memory p = agentSpp.getProposal(id);
-        if (p.lastStageTransition == 0) revert NoSuchProposal(id);
-        if (p.executed || p.canceled) revert NotVetoable(id);
-        if (block.timestamp < p.lastStageTransition) revert StageNotOpen(id);   // startDate in the future
-        ISPPMin.ProposalState s = agentSpp.state(id);
-        if (s != ISPPMin.ProposalState.Active && s != ISPPMin.ProposalState.Advanceable) revert NotVetoable(id);
+        ISPPMin.ProposalState s = agentSpp.state(id);              // reverts for an unknown id
+        if (s != ISPPMin.ProposalState.Active && s != ISPPMin.ProposalState.Advanceable) revert NotActive(s);
         agentSpp.reportProposalResult(id, 0, ISPPMin.ResultType.Veto, false);
         emit Vetoed(id, msg.sender);
     }
-    function pause()   external auth(PAUSE_PERMISSION_ID)   { paused = true;  emit Paused(msg.sender); }
+    // the agent may brake itself; guardians come through the permission condition
+    function pause()   external { if (msg.sender != agentWallet) _guardian(PAUSE_PERMISSION_ID); paused = true; emit Paused(msg.sender); }
     function unpause() external auth(UNPAUSE_PERMISSION_ID) { paused = false; emit Unpaused(msg.sender); }
+    function setAgentWallet(address a) external auth(SET_AGENT_PERMISSION_ID) { agentWallet = a; emit AgentWalletSet(a); }
 }
 ```
 
@@ -323,7 +302,7 @@ contract GuardianRelay is DaoAuthorizable {
 |---|---|---|
 | `ExecMeter.consume(uint256,bytes32)` | must be action[0]; `declared ≥ Σ notional` | — |
 | `token0.approve`, `token1.approve` | `spender == NPM`; `amount ≤ rules[pool].maxAmountX` | 0 |
-| `NPM.mint(MintParams)` | `pool = factory.getPool(t0,t1,fee)`, `rules[pool].allowed`; `recipient == DAO`; `minWidth ≤ upper−lower ≤ maxWidth`; ticks % spacing == 0; `|mid − twapTick| ≤ maxCenterDev`; `|slot0.tick − twapTick| ≤ calmTicks`; `amountXDesired ≤ maxAmountX`; `deadline ≥ block.timestamp` | `amount1 + quote(amount0 @ twapTick)` in WETH |
+| `NPM.mint(MintParams)` | `pool = factory.getPool(t0,t1,fee)`, `rules[pool].allowed`; `recipient == DAO`; `minWidth ≤ upper−lower ≤ maxWidth`; ticks % spacing == 0; `|mid − twapTick| ≤ maxCenterDev`; `|slot0.tick − twapTick| ≤ calmTicks`; WETH-side amount ≤ `maxAmountWeth`; `deadline ≥ block.timestamp` | the WETH side (`amount0` if WETH is `token0`, else `amount1`) |
 | `NPM.decreaseLiquidity` | `NPM.ownerOf(tokenId) == DAO`; pool allowed; calm guard | 0 (exits reduce exposure) |
 | `NPM.collect` | `ownerOf == DAO`; `recipient == DAO` | 0 |
 | `NPM.burn` | `ownerOf == DAO` | 0 |
@@ -340,9 +319,9 @@ contract GuardianRelay is DaoAuthorizable {
 | `maxProposalsPerDay` (AgentSeat) | 5 | 3 |
 | ProposalIntent `deadline` | ≥ now + W + 600 s, ≤ now + `maxAdvance` | same rule |
 
-Effective earliest execute on the agent stage = `max(minAdvance, voteDuration)` = W (`docs:3615`).
+`Stage.maxAdvance` is the expiry; SPP validates `voteDuration < maxAdvance` (`docs:3550-3562`). Effective earliest execute on the agent stage = `max(minAdvance, voteDuration)` = W (`docs:3615`).
 
-**Bound a judge can check (approximation, derived from params, not measured):** worst-case in-envelope loss to spot manipulation per day ≈ `calmTicks × 1 bp × maxNotional` = 0.5% × 0.1 WETH ≈ 0.0005 WETH on Sepolia.
+**Loss bound** (approximation derived from params, not measured): worst-case in-envelope loss to spot manipulation per day ≈ `calmTicks × 1 bp × maxNotional` = 0.5% × 0.1 WETH ≈ 0.0005 WETH on Sepolia.
 
 ### 2.6 Plugin-setup permission matrix (final state; `audit-permissions.ts` asserts every row)
 
@@ -350,7 +329,7 @@ Effective earliest execute on the agent stage = `max(minAdvance, voteDuration)` 
 
 | # | Op | where | who | permission | condition |
 |---|---|---|---|---|---|
-| 1 | **Revoke** | agentSPP | `ANY_ADDR` | `CREATE_PROPOSAL_PERMISSION_ID` | (install default with `SPPRuleCondition`, no rules = anyone; **critical**) |
+| 1 | **Revoke** | agentSPP | `ANY_ADDR` | `CREATE_PROPOSAL_PERMISSION_ID` | (install default with `SPPRuleCondition`, no rules = anyone, `docs:2036`, `docs:2057`; **critical**) |
 | 2 | Grant | agentSPP | AgentSeat | `CREATE_PROPOSAL_PERMISSION_ID` | — |
 | 3 | Revoke | DAO | agentSPP | `EXECUTE_PERMISSION_ID` | (plain install grant) |
 | 4 | GrantWithCondition | DAO | agentSPP | `EXECUTE_PERMISSION_ID` | EnvelopeCondition |
@@ -360,7 +339,7 @@ Effective earliest execute on the agent stage = `max(minAdvance, voteDuration)` 
 | 8 | Grant | ExecMeter | DAO | `SET_BUDGET_PERMISSION_ID` | — |
 | 9 | GrantWithCondition | GuardianRelay | `ANY_ADDR` | `VETO_PERMISSION_ID` | MultisigMemberCondition(multisig) |
 | 10 | GrantWithCondition | GuardianRelay | `ANY_ADDR` | `PAUSE_PERMISSION_ID` | MultisigMemberCondition(multisig) |
-| 11 | Grant | GuardianRelay | current `agentWallet` | `PAUSE_PERMISSION_ID` | — (rotated in §3.6) |
+| 11 | Grant | GuardianRelay | DAO | `SET_AGENT_PERMISSION_ID` | — (the agent may pause itself; `setAgentWallet` rotates that right, §3.6) |
 | 12 | Grant | GuardianRelay | DAO | `UNPAUSE_PERMISSION_ID` | — |
 
 Rows 3–4: SPP install grants EXECUTE on the DAO to agentSPP **unconditionally** (`docs:2044`). A plain and a conditional grant cannot coexist for the same triple, so the setup revokes the plain one and regrants with the condition in the same apply.
@@ -461,7 +440,7 @@ actionsHash  = keccak256(abi.encode(Action[]))
 metadataHash = keccak256(metadata)                     // metadata = ipfs CID of ProposalIntent + diff
 digest = keccak256(abi.encode(TYPEHASH, chainId, seat, agentSpp, agentId, keyEpoch, nonce,
                               actionsHash, metadataHash, deadline))
-pqSig  = ML-DSA.Sign(sk_apq, M = digest (32 B), ctx = "everstrat/agent-proposal/v1")
+pqSig  = ML-DSA.Sign(sk_apq, M = digest (32 B), ctx = "")
 tx     = AgentSeat.propose(actions, metadata, deadline, pk_apq, pqSig, verifiedOn)   signed by K_ae
 ```
 
@@ -494,13 +473,13 @@ H0 ── vendor `eth-act/ml-dsa-fv` reference.hex (Apache-2.0, Lean-proved, EIP
 | Key | ML-DSA-44 | ML-DSA-65 | ML-DSA-65 |
 | Where verified | `eth-act/ml-dsa-fv` bytecode, Sepolia, **tx 1**; `propose` consumes the approval in tx 2 | `eth_call` on Base Sepolia (163M gas exceeds any single tx; needs an RPC whose call gas cap allows it) | off-chain, `everfleet verify` with noble |
 | Sepolia records | `PQAttested(digest, sigHash, pkHash)` then `PQCommitted(mode=Enforced, digest)` in `AgentProposed` | sig in calldata, `PQCommitted(mode=Attested, sigHash, pkHash, verifiedOn=(84532, verifier, block))` | sig in calldata, `PQCommitted(mode=Logged, sigHash, pkHash, "")` |
-| Bit-flip demo | **tx 1 returns `0` → `propose` reverts `NotAttested`** (two failed-tx links) | Base `eth_call` returns false + `everfleet verify` FAIL; Sepolia tx still succeeds (not enforced) | `everfleet verify` FAIL |
+| Bit-flip demo | **`attestPQ` returns `0` (tx succeeds, no approval) → `propose` reverts `NotAttested`** (one failed-tx link; a signature over a different message reverts `BadPqSig`) | Base `eth_call` returns false + `everfleet verify` FAIL; Sepolia tx still succeeds (not enforced) | `everfleet verify` FAIL |
 | Envelope / guarding | unchanged | unchanged | unchanged |
 | **Claim we may make** | "Every agent proposal requires a valid ML-DSA-44 signature, verified on-chain on Sepolia by formally verified bytecode, *and* an ECDSA signature: hybrid, enforced." | "Every agent proposal commits an ML-DSA-65 signature on Sepolia that anyone can check against a public on-chain verifier on Base Sepolia. Sepolia does not enforce it; capability is gated by ECDSA + ERC-8004 identity + the envelope." | "**PQ: logged, not enforced.** Every agent proposal carries an ML-DSA-65 signature; verification is off-chain." |
 | Claim we may **not** make | "quantum-proof", "cheap" | "on-chain PQ enforcement", "PQ-gated" | anything on-chain about PQ |
 | Gas (measured or est.) | verify 12.95M **measured**, proved bound = schedule; sig 2420 B + pk 1312 B calldata ≈ 75k; `propose` ≈ 1.2M est. Two txs, both under the 16.78M cap | no verify on Sepolia; sig 3309 B calldata | same as (b) |
 
-**Why not the Fireblocks 1.23M figure:** it is ML-DSA-44 but with no public repo, no proof and no gas bound we can cite; 1.23M also cannot be reproduced without its exact pre-expansion assumptions. The eth-act artefact is slower but *citable*: a proved gas schedule and a Foundry differential harness against RustCrypto, Go and dilithium-py. On a hackathon, "proved" beats "claimed". A future EIP-8355 precompile collapses the 12.95M to precompile cost, which is the roadmap line.
+**Verifier choice:** the Fireblocks ML-DSA-44 figure (1.23M) has no public repo, proof or citable gas bound, and cannot be reproduced without its exact pre-expansion assumptions. The eth-act verifier is slower and ships a proved gas schedule plus a Foundry differential harness against RustCrypto, Go and dilithium-py. Roadmap: an EIP-8355 precompile replaces the 12.95M with precompile cost.
 
 **File plan:**
 
@@ -532,25 +511,26 @@ ssh -o KexAlgorithms=mlkem768x25519-sha256,sntrup761x25519-sha512 -o StrictHostK
 # preflight: ssh -Q kex | grep -Eq 'mlkem768x25519|sntrup761x25519' || abort "client lacks a PQ-hybrid KEX"
 # label: "kex: mlkem768x25519" (preferred) or "kex: sntrup761x25519" — never the word "PQ" without the name.
 ```
-Venice: `openssl s_client -groups X25519MLKEM768 -connect api.venice.ai:443` (OpenSSL ≥ 3.5); result reported, never claimed.
+Venice: `openssl s_client -groups X25519MLKEM768 -connect api.venice.ai:443` (OpenSSL ≥ 3.5); the result is reported and carries no PQ claim.
 
 ### 3.6 Rotation
+
+The self-pause right lives in `GuardianRelay.agentWallet`, so a rotation that skipped it would leave the retired key with the brake and the new key without it.
 
 `everfleet rotate-keys homie` → SSH (PQ KEX) → `keyd rotate` → new `K_ae'`, `K_apq'`, attestation → CLI drafts **one** humanSPP batch:
 
 ```
 [ 8004.setAgentWallet(agentId, ae', deadline, sig_ae'),
   AgentSeat.setAgentKeys(agentId, keccak(pk_apq'), epoch+1),
-  DAO.revoke(GuardianRelay, ae_old, PAUSE_PERMISSION_ID),
-  DAO.grant (GuardianRelay, ae',    PAUSE_PERMISSION_ID),
+  GuardianRelay.setAgentWallet(ae'),
   resolver.setAddr(node, ae'),
   resolver.setText(node, "agent.pq.pk" | "agent.pq.pkhash" | "agent.pq.epoch" | "agent.tee.report", …) ]
 ```
 Keys, identity, brake rights and ENS move in one execute. Old keys stay valid until execute; a guardian can pause meanwhile.
 
-### 3.7 Residual risk (verbatim for README; the bracketed sentence is replaced per G1 branch)
+### 3.7 Residual risk (README text; keep the bracketed alternative for the G1 branch)
 
-> **What our PQ layer does and does not protect.** [(a) Agent proposals require two signatures, secp256k1 (the Ethereum transaction) AND ML-DSA-44 (FIPS 204). The ML-DSA signature is verified on-chain in a separate `attestPQ` transaction by formally verified bytecode with a proved gas bound, and `propose` reverts unless a fresh, unconsumed approval for that exact digest exists. An adversary who breaks ECDSA, for example by recovering the agent's key from a public key every transaction exposes, still cannot create an agent proposal without the ML-DSA key. / (b) Agent proposals carry an ML-DSA-65 (FIPS 204) signature committed on Sepolia and checkable against a public on-chain verifier on Base Sepolia; Sepolia itself does not enforce it, so today an adversary who breaks the agent's ECDSA key can still propose inside the envelope. / (c) PQ: logged, not enforced. Agent proposals carry an ML-DSA-65 signature that is verified off-chain only.] SSH sessions to the agent host use hybrid ML-KEM-768 + X25519 key exchange, so recorded traffic (including the inference API key we inject) is not exposed to "harvest now, decrypt later". **Everything else is classical:** Ethereum accounts and transaction inclusion, the guardian keys who veto, pause and govern, ENS ownership, the AMD attestation chain (ECDSA P-384), SSH host and user authentication (ed25519), and the TLS to our inference provider unless it negotiates a hybrid group. An adversary with a cryptographically relevant quantum computer who targets a guardian key controls our governance regardless of the agent's PQ key. This is a **hybrid** system and a migration rehearsal for Ethereum's own PQ roadmap (EF "Lean Ethereum", ~2029). It is not "quantum-proof", and we do not claim it is.
+> **What our PQ layer does and does not protect.** [(a) Agent proposals require two signatures, secp256k1 (the Ethereum transaction) AND ML-DSA-44 (FIPS 204). The ML-DSA signature is verified on-chain in a separate `attestPQ` transaction by formally verified bytecode with a proved gas bound, and `propose` reverts unless a fresh, unconsumed approval for that exact digest exists. An adversary who breaks ECDSA, for example by recovering the agent's key from a public key every transaction exposes, still cannot create an agent proposal without the ML-DSA key. / (b) Agent proposals carry an ML-DSA-65 (FIPS 204) signature committed on Sepolia and checkable against a public on-chain verifier on Base Sepolia; Sepolia itself does not enforce it, so today an adversary who breaks the agent's ECDSA key can still propose inside the envelope. / (c) PQ: logged, not enforced. Agent proposals carry an ML-DSA-65 signature that is verified off-chain only.] SSH sessions to the agent host use hybrid ML-KEM-768 + X25519 key exchange, so recorded traffic (including the injected inference API key) is not exposed to "harvest now, decrypt later". **Everything else is classical:** Ethereum accounts and transaction inclusion, the guardian keys who veto, pause and govern, ENS ownership, the AMD attestation chain (ECDSA P-384), SSH host and user authentication (ed25519), and the TLS to our inference provider unless it negotiates a hybrid group. An adversary with a cryptographically relevant quantum computer who targets a guardian key controls governance regardless of the agent's PQ key. This is a **hybrid** system, not a "quantum-proof" one, and a migration rehearsal for Ethereum's PQ roadmap (EF "Lean Ethereum", ~2029).
 
 ---
 
@@ -567,13 +547,13 @@ Keys, identity, brake rights and ENS move in one execute. Old keys stay valid un
 
 The DAO owns the agent's name, so **the agent cannot rename, re-point or re-key itself**.
 
-**Why not the OSx DAO registrar for the agent name:** it owns every subnode and only sets an addr record. The DAO could neither mint `homie.` under it nor write the ENSIP-25 and PQ text records. A Sepolia 2LD costs test ETH only and gives the DAO real ownership.
+The agent name does not sit under the OSx DAO registrar: `ENSSubdomainRegistrar` keeps ownership of every subnode and only sets the addr record (`docs:5144`, `docs:16692`, `registerSubnode` at `docs:16798`), so the DAO could neither mint `homie.` under it nor write the ENSIP-25 and PQ text records. A Sepolia 2LD costs test ETH and gives the DAO ownership.
 
 ### 4.2 ENSv2 compatibility
 - **Reads go through the Universal Resolver** (viem `getEnsText` / `getEnsAddress`). No direct `ENSRegistry.resolver()` calls, no NameWrapper assumption.
 - **No ENS dependency in the capability path.** `AgentSeat` gates on ERC-8004. ENS is discovery, verification, and the distribution channel for the PQ pk and SSH host key.
 - **Sepolia is ENSv2** (probed 05.12): registration goes through `ETHRegistrar 0xf633e7fc17e2bbe0d0965d18ec1821dcb754a3d3`, the name lands in the v2 `ETHRegistry 0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4` (a `PermissionedRegistry`), and subnames are minted by the DAO as the registry's permissioned minter. Resolvers are the v2 `PermissionedResolver` family; the v1 NameWrapper path is legacy on this chain and must not be used by the deploy script. `isAvailable` for all three candidate labels returned `true`.
-- **The mainnet mirror, if built, is v1 today** (ENSv2 is mainnet-live per the docs, but our `everstrat.eth` sits on the legacy registrar) — so the mirror is a manual, ENS-app job and stays `[STUB]`.
+- **The mainnet mirror is v1:** ENSv2 is live on mainnet per the docs, but `everstrat.eth` sits on the legacy registrar. The mirror is a manual ENS-app job and stays `[STUB]`.
 
 ### 4.3 Text records on `homie.$PARENT`
 
@@ -596,7 +576,7 @@ The DAO owns the agent's name, so **the agent cannot rename, re-point or re-key 
 | `agent.skills` | `git+https://github.com/everstrat/dao-lp-skills@<commit>` | DAO |
 | `agent.status` | `active` / `paused` / `revoked` | DAO (live truth: `GuardianRelay.paused`) |
 
-`agent.*` keys are our convention, not standardized; README says so.
+`agent.*` keys are a project convention, not a standard; README says so.
 
 ### 4.4 ERC-8004
 
@@ -613,7 +593,7 @@ The DAO owns the agent's name, so **the agent cannot rename, re-point or re-key 
 | `unsetAgentWallet(uint256 agentId)` | DAO (revocation) | `8004:169` |
 | `giveFeedback(uint256 agentId, int128 value, uint8 valueDecimals, string tag1, string tag2, string endpoint, string feedbackURI, bytes32 feedbackHash)` | a guardian EOA that is **not** owner/operator (`8004:232`) | `8004:229` |
 
-**Ordering (mandatory):** `register` (wallet = operator by default, `8004:159`) → `safeTransferFrom(op, DAO, agentId)` (**transfer clears `agentWallet`**, `8004:172`) → humanSPP batch `setAgentWallet(agentId, K_ae, deadline, sig)`. Setting the wallet before the transfer is wasted work.
+**Ordering (mandatory):** `register` (wallet = operator by default, `8004:159`) → `safeTransferFrom(op, DAO, agentId)` (**transfer clears `agentWallet`**, `8004:172`) → humanSPP batch `setAgentWallet(agentId, K_ae, deadline, sig)`.
 
 Registration file (`agentURI` → `ipfs://…`):
 ```json
@@ -657,9 +637,9 @@ Reputation **[STUB]**: one `giveFeedback(agentId, …, tag1="tradingYield", tag2
 
 ## 5. Skill repo
 
-### 5.1 Strategy: lean new repo, not a monorepo fork
+### 5.1 Repo layout
 
-**Why:** judges should open a repo whose every file is the feature; a full `uniswap-ai` fork drags in bun CI, evals and docs and buries a ~30-file contribution in a 400-file tree.
+The skill ships in a lean repo; a full `uniswap-ai` fork would bury a ~30-file contribution in a 400-file tree of bun CI, evals and docs.
 
 - New repo `everstrat/dao-lp-skills` (MIT). `vendor/uniswap-ai/` holds `liquidity-planner` and `swap-planner` **verbatim** at a pinned upstream commit, with Uniswap's `LICENSE` and a `NOTICE` crediting them.
 - `git remote add upstream https://github.com/Uniswap/uniswap-ai`; `scripts/sync-upstream.sh` fetches it and diffs `vendor/` against `upstream/<pinned>` paths. CI fails if vendored files drift from the pin.
@@ -756,12 +736,12 @@ The model never emits calldata, out-of-envelope addresses, or a recipient. `comp
  rationale   <untrusted> … </untrusted>
 ───────────────────────────────────────────────────────────────
 ```
-(Every number in the diff comes from chain reads or the simulation; none are typed in.)
+All diff numbers come from chain reads or the simulation.
 
 ### 5.5 Adopting it without Everstrat
 1. Any OSx DAO: install SPP (agent pipeline), the Multisig plugin is optional if you already have a governance body, then `AgentSeatSetup` from our PluginRepo with your body address, pools and limits. Same §2.6 matrix; no hard-coded address.
 2. Point the skill at `dao.json` (4 addresses + RPC). Step 0 reads the rest from chain.
-3. **Non-Aragon DAOs (advisory):** `--adapter safe-batch` emits Safe Transaction Builder JSON; V1, V2, V4 (from the Safe) run, V3 skipped, output marked **"advisory: no on-chain envelope"**. This is the only place Safe survives.
+3. **Non-Aragon DAOs (advisory):** `--adapter safe-batch` emits Safe Transaction Builder JSON; V1, V2, V4 (from the Safe) run, V3 skipped, output marked **"advisory: no on-chain envelope"**.
 4. Own agent identity: `everfleet init --parent <your-name>.eth`.
 
 ---
@@ -772,12 +752,12 @@ The model never emits calldata, out-of-envelope addresses, or a recipient. `comp
 |---|---|---|---|
 | T1 | **Prompt injection** via pool/token metadata, DexScreener, other proposals' IPFS metadata, the operator chat channel (iPad/Telegram) | Model output is `ProposalIntent` only (enums + numbers, no free addresses, no recipient). Tokens/pools from the chain allowlist. External strings in `<untrusted>`, never parsed. V3 = on-chain predicate. Chat can trigger planning, never arming. | Bad-but-legal range (bounded by T3) |
 | T2 | **Envelope drain by splitting** | `ExecMeter` cumulative 24h count + notional + min gap; action[0] with `failMap == 0`; `maxProposalsPerDay` in `AgentSeat` | ≤ `maxNotional`/day of exposure changes; funds never leave (`recipient == DAO`) |
-| T3 | **TWAP/spot manipulation inside bounds** | Calm guard at execute; center vs TWAP; min width; cooldown; bound stated in §2.5; mainnet uses 30-min TWAP on deep pools; V5 warns | Thin Sepolia pools are cheap to move; we state the bound |
+| T3 | **TWAP/spot manipulation inside bounds** | Calm guard at execute; center vs TWAP; min width; cooldown; bound stated in §2.5; mainnet uses 30-min TWAP on deep pools; V5 warns | Thin Sepolia pools are cheap to move (bound in §2.5) |
 | T4 | **Agent key compromise** | In (a) both keys needed; in all branches only in-envelope proposals; veto window; instant pause (agent can self-pause); rotation via humanSPP; pinned commits | One budget window of bounded LP. In (b)/(c) the PQ key adds no protection against ECDSA theft (stated in §3.7). |
 | T5 | **Replay / signature confusion** | Digest binds chainId, seat, spp, agentId, epoch, nonce, actionsHash, metadataHash, deadline; FIPS-204 ctx; no EDIT permission | none known |
 | T6 | **Governance mis-wiring** (open CREATE_PROPOSAL, DelegateCall target, failsafe map, zero stages, plain EXECUTE left beside the conditional one) | §2.6 matrix in `AgentSeatSetup`, asserted by `audit-permissions.ts` post-deploy and in CI against a fork deploy; condition rejects `failMap ≠ 0` | Bespoke condition unaudited; kept <300 LoC; audited `ExecuteSelectorCondition` does target/selector |
 | T7 | **Guardian griefing / spam** | Veto only stops the agent. DAO-side `removeAddresses` updates `MultisigMemberCondition` in the same block. Spam bounded by `maxProposalsPerDay` + gas + `maxExecs`. Relay has no approve path, so a guardian cannot flip a veto back. | — |
-| T8 | **"Judge distrusts the demo"** | (a) `everfleet verify` reproduces from chain + IPFS; tx table. (b) Tx sender = `agentWallet`; no Safe tx in the agent path — and no Safe in the DAO either. (c) Live negative txs: `EnvelopeViolation`, execute-time failure after tightening. (d) PQ: branch-specific negative (§3.4) + label. (e) Attestation + `REPORT_DATA` recompute; label if not SNP. (f) ENS: capability needs the 8004 identity that ENSIP-25 links; PQ pk fetched from ENS by `verify`; rotation updates ENS atomically. | Honest labels beat silent fallbacks |
+| T8 | **"Judge distrusts the demo"** | (a) `everfleet verify` reproduces from chain + IPFS; tx table. (b) Tx sender = `agentWallet`. (c) Live negative txs: `EnvelopeViolation`, execute-time failure after tightening. (d) PQ: branch-specific negative (§3.4) + label. (e) Attestation + `REPORT_DATA` recompute; label if not SNP. (f) ENS: capability needs the 8004 identity that ENSIP-25 links; PQ pk fetched from ENS by `verify`; rotation updates ENS atomically. | — |
 
 ---
 
@@ -831,22 +811,18 @@ everfleet up <name> --parent $PARENT --venice-key-file F [--arm] [--tee snp|sev|
 
 ---
 
-## 8. Judge narrative (three sentences)
+## 8. Judge narrative
 
-1. **(Uniswap)** *An AI agent holds a real seat in a live DeFi DAO and manages Uniswap v3 liquidity: Uniswap's own `liquidity-planner` skill now emits governance calldata instead of a deep link, and every position it mints has passed an on-chain condition that reads the pool's own TWAP and refuses anything outside limits the model can't change.*
-2. **(ENS)** *The agent is `homie.$PARENT`, a name owned by the DAO rather than the agent, linked both ways to its ERC-8004 identity via ENSIP-25, and the place anyone finds its post-quantum public key, SSH host key and TEE attestation, so revoking or rotating the agent is one governance action that updates its name, keys and permissions together.*
-3. **(Both)** *One command takes an operator from a funded wallet to a hosted agent that signs its proposals with a post-quantum key and can propose LP moves; any human guardian can veto or brake it, and every claim in this demo is a transaction or record you can verify yourself.*
+`SUBMISSION.md`, "Narrative (3 sentences)".
 
 ---
 
-## 9. Open questions (remaining; ranked, with defaults)
-
-Resolved since r1: ENSIP-25 format (fact 7), SPP empty params (fact 2), OSx on Sepolia (fact 5), Uniswap Sepolia addresses (fact 6), -44 vs -65 (§3.4), 8004 default (§4.4), ENS name (§4.1).
+## 9. Open questions (ranked, with defaults)
 
 | # | Question | Default if unanswered |
 |---|---|---|
 | Q1 | Can the Everstrat v3 strategy contracts be redeployed to Sepolia under DAO ownership, and what is the rebalance ABI? | **No.** Demo uses NPM directly; strategy adapter fork-tested only, [STUB]. |
-| Q2 | Sepolia guardians for the demo? | New OSx Multisig plugin, 2-of-3, three team keys, labelled "demo guardians". No Safe. Mainnet 3-of-5 Safe untouched (it is what migration replaces). |
+| Q2 | Sepolia guardians for the demo? | New OSx Multisig plugin, 2-of-3, three team keys, labelled "demo guardians". The mainnet 3-of-5 Safe (what migration replaces) is untouched. |
 | Q3 | Demo timings W = 5 min, timelock = 10 min? | **Yes.** Mainnet values documented beside them. |
 | Q4 | Mainnet ENS mirror? | Only if done by H+20; 4 records (ENSIP-25, `agent.dao`, `agent.pq.pkhash`, `url`). |
 | Q5 | Envelope numbers and gas float? | §2.5 demo column; 0.05 ETH gas float. |
@@ -854,7 +830,7 @@ Resolved since r1: ENSIP-25 format (fact 7), SPP empty params (fact 2), OSx on S
 
 ---
 
-## Appendix: H0 gate checklist (single list)
+## Appendix: H0 gate checklist
 
 1. **G1** — verifier candidates, licence, SHAKE vs keccak variant, ctx support, noble vectors; Base Sepolia `eth_call` with ≥170M gas cap. → `artifacts/pq-branch.json`.
 2. **G2** — Aleph confidential flags, SNP vs SEV, boot time; SSH preflight accepts `mlkem768x25519` **or** `sntrup761x25519` (host has 9.2, no mlkem). → `artifacts/tee-kind.json`.

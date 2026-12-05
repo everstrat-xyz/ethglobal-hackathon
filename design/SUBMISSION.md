@@ -1,6 +1,6 @@
 # ETHGlobal Agentic Markets — submission pack
 
-> Every figure is on-chain or `TBD`. Bracketed `{…}` fields are filled from `artifacts/` after the gates and the Sepolia run. Branch-dependent wording: pick the line matching `artifacts/pq-branch.json` (G1) and `artifacts/tee-kind.json` (G2) and delete the others. Never ship a line for a branch that did not happen.
+> Every figure is on-chain or `TBD`. Fill `{…}` fields from `artifacts/` after the gates and the Sepolia run. For branch-dependent wording, keep the line matching `artifacts/pq-branch.json` (G1) and `artifacts/tee-kind.json` (G2); delete the others.
 
 ## Project name
 **Everstrat AgentSeat**
@@ -13,7 +13,7 @@ An AI agent with a real DAO seat: it proposes Uniswap v3 liquidity moves, and an
 
 ## Description (≤250 words)
 
-Everstrat runs Uniswap v3 liquidity strategies for an ETH vault on mainnet. Our house rule is "the model can choose; it can never steal". This project makes that rule a contract.
+Everstrat runs Uniswap v3 liquidity strategies for an ETH vault on mainnet under one rule: "the model can choose; it can never steal". This project enforces that rule in a contract.
 
 The agent gets a seat in an Aragon OSx DAO on Sepolia. It proposes through its own plugin, `AgentSeat`, which checks its ERC-8004 identity and a post-quantum ML-DSA signature over the exact actions. Guardians have a veto window; after it, anyone can execute. Execution is gated by `EnvelopeCondition`, an Aragon permission condition that decodes the batch and checks it against live chain state: allowlisted pool, recipient = DAO, tick width, centre vs the pool's own TWAP, a calm guard against spot manipulation, and a 24h budget meter. The agent cannot change these limits; only the human pipeline (Multisig approval + timelock) can.
 
@@ -21,7 +21,7 @@ Uniswap's own `liquidity-planner` skill now emits governance calldata instead of
 
 The agent's name, `homie.{PARENT}`, is owned by the DAO and linked to its ERC-8004 identity via ENSIP-25. It publishes the agent's PQ public key, SSH host key and attestation. One CLI command deploys the agent to an Aleph VM over hybrid ML-KEM SSH.
 
-Every claim is a transaction or record: `everfleet verify` recomputes them from chain and IPFS.
+`everfleet verify` recomputes every identity and key link from chain and IPFS.
 
 ## Sponsor: Uniswap Foundation (≤120 words)
 
@@ -29,7 +29,7 @@ We extended Uniswap's own AI skill, `liquidity-planner`, so a DAO can let an age
 
 ## Sponsor: ENS (≤120 words)
 
-ENS is the agent's name, reputation link and place to be found. `homie.{PARENT}` is owned by the DAO, not the agent, so the agent cannot rename or re-key itself. An ENSIP-25 `agent-registration[…][…]` record links the name both ways to its ERC-8004 identity, and text records publish its post-quantum public key, SSH host key, TEE attestation and the addresses of its seat and envelope. Clients read through the Universal Resolver. Rotating the agent is one governance batch that updates its 8004 wallet, on-chain keys and ENS records together. For the ENS prize: `everfleet verify homie.{PARENT}` starts from the name alone and checks every link on-chain.
+`homie.{PARENT}` is owned by the DAO, so the agent cannot rename or re-key itself. An ENSIP-25 `agent-registration[…][…]` record links the name both ways to its ERC-8004 identity, and text records publish its post-quantum public key, SSH host key, TEE attestation and the addresses of its seat and envelope. Clients read through the Universal Resolver. Rotating the agent is one governance batch that updates its 8004 wallet, on-chain keys and ENS records together. For the ENS prize: `everfleet verify homie.{PARENT}` starts from the name alone and checks every link on-chain.
 
 ## What is real / what is simulated
 
@@ -85,7 +85,7 @@ cd agent-seat/contracts && forge test
 | 5 | `AgentSeat.propose` (happy path) | Sepolia | `TBD` |
 | 6 | `agentSPP.execute` by random EOA → position NFT | Sepolia | `TBD` |
 | 7 | Bypass attempt → `EnvelopeViolation` (failed) | Sepolia | `TBD` |
-| 8 | PQ bit-flip → `BadPqSig` (failed; branch a only) | Sepolia | `TBD` / n/a |
+| 8 | PQ bit-flip → `attestPQ` returns 0, `propose` reverts `NotAttested` (failed; branch a only) | Sepolia | `TBD` / n/a |
 | 9 | Guardian veto + failed execute | Sepolia | `TBD` |
 | 10 | Guardian pause | Sepolia | `TBD` |
 | 11 | Base Sepolia verifier `eth_call` block (branch b only) | Base Sepolia | `TBD` / n/a |
@@ -98,6 +98,6 @@ Measured gas for `propose`: `TBD`. Measured gas for `execute`: `TBD`.
 
 ## Narrative (3 sentences)
 
-1. An AI agent holds a real seat in a live DeFi DAO and manages Uniswap v3 liquidity: Uniswap's own `liquidity-planner` skill now emits governance calldata instead of a deep link, and every position it mints has passed an on-chain condition that reads the pool's own TWAP and refuses anything outside limits the model can't change.
-2. The agent is `homie.{PARENT}`, a name owned by the DAO rather than the agent, linked both ways to its ERC-8004 identity via ENSIP-25, and the place anyone finds its post-quantum public key, SSH host key and TEE attestation, so revoking or rotating the agent is one governance action that updates its name, keys and permissions together.
-3. One command takes an operator from a funded wallet to a hosted agent that signs its proposals with a post-quantum key and can propose LP moves; any human guardian can veto or brake it, and every claim in this demo is a transaction or record you can verify yourself.
+1. **(Uniswap)** An AI agent holds a real seat in a live DeFi DAO and manages Uniswap v3 liquidity: Uniswap's own `liquidity-planner` skill now emits governance calldata instead of a deep link, and every position it mints has passed an on-chain condition that reads the pool's own TWAP and refuses anything outside limits the model can't change.
+2. **(ENS)** The agent is `homie.{PARENT}`, a DAO-owned name linked both ways to its ERC-8004 identity via ENSIP-25 and publishing its post-quantum public key, SSH host key and TEE attestation, so one governance action revokes or rotates its name, keys and permissions together.
+3. **(Both)** One command takes an operator from a funded wallet to a hosted agent that signs its proposals with a post-quantum key and can propose LP moves; any human guardian can veto or brake it.

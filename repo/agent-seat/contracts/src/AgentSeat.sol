@@ -18,6 +18,7 @@ interface IGuard {
 
 interface IPqVerifier {
     /// EIP-8355 shape: calldata = pk (1312) ‖ σ (2420) ‖ M, returns word 1 iff valid.
+    /// Called with RAW calldata, not an ABI-wrapped `verify(bytes)` call.
     function verify(bytes calldata pkSigMsg) external view returns (uint256);
 }
 
@@ -25,10 +26,10 @@ interface IExecutorLike {
     function execute(bytes32 callId, ISPPMin.Action[] calldata actions, uint256 allowFailureMap) external;
 }
 
-/// @title AgentSeat — the agent's seat in the DAO
-/// @notice The only address allowed to create proposals on the agent pipeline. Capability needs
-///         three things at once: the DAO owns the ERC-8004 identity, the *current* agentWallet is
-///         the caller (ECDSA), and a fresh ML-DSA-44 approval exists for this exact digest (PQ).
+/// @title AgentSeat: proposal entry point for the agent pipeline
+/// @notice The only address allowed to create proposals on the agent pipeline. `propose` requires
+///         that the DAO owns the ERC-8004 identity, the caller is the *current* agentWallet
+///         (ECDSA) and, in Enforced mode, a fresh ML-DSA-44 approval exists for the digest (PQ).
 ///         It cannot change its own limits, keys or name.
 contract AgentSeat {
     enum PqMode {
@@ -43,6 +44,7 @@ contract AgentSeat {
     error NotAgentWallet();
     error WrongPqKey();
     error BadPqSigLen();
+    error BadPqSig();
     error WrongMode();
     error StaleEpoch();
     error EnvelopeViolation();
@@ -53,6 +55,9 @@ contract AgentSeat {
     bytes32 public constant EXECUTE_PERMISSION_ID = keccak256("EXECUTE_PERMISSION");
     bytes32 public constant SET_AGENT_KEYS_PERMISSION_ID = keccak256("SET_AGENT_KEYS_PERMISSION");
     uint64 public constant APPROVAL_TTL = 10 minutes;
+    uint256 public constant PK_LEN = 1312;
+    uint256 public constant SIG_LEN = 2420;
+    uint256 public constant MSG_OFF = PK_LEN + SIG_LEN;
 
     bytes32 public constant TYPEHASH = keccak256(
         "AgentProposal(uint256 chainId,address seat,address spp,uint256 agentId,uint64 keyEpoch,uint256 nonce,bytes32 actionsHash,bytes32 metadataHash,uint64 deadline)"
@@ -125,8 +130,13 @@ contract AgentSeat {
         if (IIdentity8004(identity).getAgentWallet(agentId) != msg.sender) revert NotAgentWallet();
         bytes memory pk = pkSigMsg[0:1312];
         if (pqPkHash == 0 || keccak256(pk) != pqPkHash) revert WrongPqKey();
+        // The verifier signs M; the approval is keyed by digest, so M must be that digest or one
+        // signature could approve any actions. keyd signs the 32-byte digest as M.
+        if (pkSigMsg.length != MSG_OFF + 32) revert BadPqSig();
+        if (bytes32(pkSigMsg[MSG_OFF:]) != digest) revert BadPqSig();
 
-        ok = IPqVerifier(verifier).verify(pkSigMsg) == 1;
+        (bool success, bytes memory ret) = verifier.call(pkSigMsg);
+        ok = success && ret.length >= 32 && abi.decode(ret, (uint256)) == 1;
         if (ok) {
             pqApproval[digest] = uint64(block.timestamp) + APPROVAL_TTL;
             emit PQAttested(msg.sender, digest, keccak256(pkSigMsg));
@@ -176,7 +186,7 @@ contract AgentSeat {
 
     function _envelopeOk(ISPPMin.Action[] calldata actions) internal view returns (bool) {
         return IEnvelope(envelope).isGranted(
-            dao, address(this), EXECUTE_PERMISSION_ID,
+            dao, spp, EXECUTE_PERMISSION_ID,
             abi.encodeCall(IExecutorLike.execute, (bytes32(0), actions, 0))
         );
     }

@@ -35,12 +35,12 @@ interface IPermissionConditionLike {
     function isGranted(address where, address who, bytes32 permissionId, bytes calldata data) external view returns (bool);
 }
 
-/// @title GuardianRelay — the optimistic veto body and the brake
+/// @title GuardianRelay: optimistic veto body and pause switch
 /// @notice SPP does not gate `reportProposalResult`: any address may call it and reports from
-///         non-bodies are silently ignored. So this contract must be the stage's ONLY configured
-///         body, must only ever report `Veto`, and must pre-check that the stage is actually
-///         active — otherwise a premature veto is swallowed and a late one reverts opaquely.
-///         Who may pull the trigger is enforced by the guardian condition, never by SPP.
+///         non-bodies are silently ignored. This contract must therefore be the stage's ONLY
+///         configured body, only ever report `Veto`, and pre-check that the stage is active;
+///         otherwise a premature veto is swallowed and a late one reverts opaquely.
+///         The guardian condition, not SPP, restricts callers.
 contract GuardianRelay {
     error NotActive(ISPPMin.ProposalState state);
     error Unauthorized();
@@ -50,39 +50,53 @@ contract GuardianRelay {
     bytes32 public constant VETO_PERMISSION_ID = keccak256("VETO_PERMISSION");
     bytes32 public constant PAUSE_PERMISSION_ID = keccak256("PAUSE_PERMISSION");
     bytes32 public constant UNPAUSE_PERMISSION_ID = keccak256("UNPAUSE_PERMISSION");
+    bytes32 public constant SET_AGENT_PERMISSION_ID = keccak256("SET_AGENT_PERMISSION");
 
     address public immutable agentSpp;
     address public immutable dao;
     uint16 public immutable vetoStageId;
     IPermissionConditionLike public immutable guardianCondition;
 
+    /// @dev The agent may brake itself without a guardian; rotated by the DAO (§3.6).
+    address public agentWallet;
+
     bool public paused;
 
     event Vetoed(uint256 indexed proposalId, address indexed guardian);
     event Paused(address indexed by);
     event Unpaused(address indexed by);
+    event AgentWalletSet(address indexed agentWallet);
 
-    constructor(address dao_, address agentSpp_, uint16 vetoStageId_, address guardianCondition_) {
+    constructor(address dao_, address agentSpp_, uint16 vetoStageId_, address guardianCondition_, address agentWallet_) {
         dao = dao_;
         agentSpp = agentSpp_;
         vetoStageId = vetoStageId_;
         guardianCondition = IPermissionConditionLike(guardianCondition_);
+        agentWallet = agentWallet_;
     }
 
     function _auth(bytes32 permissionId) internal view {
         if (!guardianCondition.isGranted(address(this), msg.sender, permissionId, msg.data)) revert Unauthorized();
     }
 
+    function setAgentWallet(address newAgent) external {
+        _auth(SET_AGENT_PERMISSION_ID);
+        agentWallet = newAgent;
+        emit AgentWalletSet(newAgent);
+    }
+
     function veto(uint256 proposalId) external {
         _auth(VETO_PERMISSION_ID);
+        // `state` reverts for an unknown id; veto stays valid while the stage is open or the
+        // proposal only waits to advance (docs:3508).
         ISPPMin.ProposalState st = ISPPMin(agentSpp).state(proposalId);
-        if (st != ISPPMin.ProposalState.Active) revert NotActive(st);
+        if (st != ISPPMin.ProposalState.Active && st != ISPPMin.ProposalState.Advanceable) revert NotActive(st);
         ISPPMin(agentSpp).reportProposalResult(proposalId, vetoStageId, ISPPMin.ResultType.Veto, false);
         emit Vetoed(proposalId, msg.sender);
     }
 
     function pause() external {
-        _auth(PAUSE_PERMISSION_ID);
+        if (msg.sender != agentWallet) _auth(PAUSE_PERMISSION_ID);
         if (paused) revert AlreadyPaused();
         paused = true;
         emit Paused(msg.sender);

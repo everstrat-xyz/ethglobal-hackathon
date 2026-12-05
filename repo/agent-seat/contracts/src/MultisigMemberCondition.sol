@@ -12,12 +12,11 @@ interface IPermissionConditionLike {
     function isGranted(address where, address who, bytes32 permissionId, bytes calldata data) external view returns (bool);
 }
 
-/// @title MultisigMemberCondition — Aragon-native guardian gate
-/// @notice Restricts a permission to the CURRENT members of an OSx Multisig plugin, so a DAO that
-///         runs entirely on Aragon needs no Safe to hold a brake or to propose.
+/// @title MultisigMemberCondition: guardian gate
+/// @notice Restricts a permission to the CURRENT members of an OSx Multisig plugin.
 ///         Membership lives in the plugin, is changed by a DAO batch, and is read on every call:
 ///         removing a member removes their power in the same block, with no condition redeploy.
-///         Fails closed — a reverting or malformed membership read answers "not a member".
+///         Fails closed: a reverting or malformed membership read answers "not a member".
 /// @dev Deployed by `AgentSeatSetup`; targeted at the DAO's own Multisig plugin instance. The
 ///      constructor shape-check is a deploy-time smoke test, not an identity proof.
 contract MultisigMemberCondition is IPermissionConditionLike {

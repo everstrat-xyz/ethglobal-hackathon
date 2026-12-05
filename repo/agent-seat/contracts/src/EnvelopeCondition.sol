@@ -27,11 +27,10 @@ interface INPM {
     function ownerOf(uint256 tokenId) external view returns (address);
 }
 
-/// @title EnvelopeCondition — the agent's mandate, as a permission condition
-/// @notice Attached to (DAO, agentSPP, EXECUTE). Evaluated at execution against live state.
-///         Target+selector allowlisting is delegated to the audited ExecuteSelectorCondition;
-///         this contract only adds argument rules, and fails closed on anything it cannot parse.
-///         Target the DAO's EXECUTE permission and nothing else.
+/// @title EnvelopeCondition: permission condition bounding agent execution
+/// @notice Attached to (DAO, agentSPP, EXECUTE) only. Evaluated at execution against live state.
+///         The audited ExecuteSelectorCondition does target+selector allowlisting; this
+///         contract adds argument rules and fails closed on anything it cannot parse.
 contract EnvelopeCondition is IPermissionCondition {
     error NotDao();
 
@@ -137,9 +136,10 @@ contract EnvelopeCondition is IPermissionCondition {
 
     function _checkMint(bytes memory args) internal view returns (bool, uint256) {
         (address t0, address t1, uint24 fee, int24 lower, int24 upper,
-            uint256 amt0,,, , address recipient,) =
+            uint256 amt0, uint256 amt1,,, address recipient, uint256 deadline) =
             abi.decode(args, (address, address, uint24, int24, int24, uint256, uint256, uint256, uint256, address, uint256));
         if (recipient != dao) return (false, 0);
+        if (deadline < block.timestamp) return (false, 0);
         if (t0 != weth && t1 != weth) return (false, 0);
 
         address pool = _poolOf(t0, t1, fee);
@@ -161,7 +161,7 @@ contract EnvelopeCondition is IPermissionCondition {
         int256 calm = spot > twap ? spot - twap : twap - spot;
         if (calm > calmTicks) return (false, 0);
 
-        uint256 amountWeth = t0 == weth ? amt0 : _arg2(args);
+        uint256 amountWeth = t0 == weth ? amt0 : amt1;
         if (amountWeth > r.maxAmountWeth) return (false, 0);
         return (true, amountWeth);
     }
@@ -218,10 +218,6 @@ contract EnvelopeCondition is IPermissionCondition {
         bytes memory out = new bytes(data.length - 4);
         for (uint256 i = 0; i < out.length; i++) out[i] = data[i + 4];
         return out;
-    }
-
-    function _arg2(bytes memory args) internal pure returns (uint256 v) {
-        assembly { v := mload(add(args, 0x40)) } // second word of args
     }
 
     function _spacing(uint24 fee) internal pure returns (int24) {

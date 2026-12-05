@@ -24,6 +24,7 @@ contract MockGuardianCondition {
     constructor(address g, address d) { guardian = g; dao = d; }
     function isGranted(address, address who, bytes32 pid, bytes calldata) external view returns (bool) {
         if (pid == keccak256("UNPAUSE_PERMISSION")) return who == dao;
+        if (pid == keccak256("SET_AGENT_PERMISSION")) return who == dao;
         return who == guardian;
     }
 }
@@ -34,11 +35,12 @@ contract GuardianRelayTest is Test {
     MockGuardianCondition cond;
     address guardian = address(0x600D);
     address dao = address(0xDA0);
+    address agent = address(0xA9E47);
 
     function setUp() public {
         spp = new MockSpp();
         cond = new MockGuardianCondition(guardian, dao);
-        relay = new GuardianRelay(dao, address(spp), 0, address(cond));
+        relay = new GuardianRelay(dao, address(spp), 0, address(cond), agent);
     }
 
     function test_GuardianCanVeto() public {
@@ -91,5 +93,43 @@ contract GuardianRelayTest is Test {
         vm.prank(dao);
         vm.expectRevert(GuardianRelay.NotPaused.selector);
         relay.unpause();
+    }
+
+    /// A veto stays valid while the proposal only waits to advance, not after execution.
+    function test_VetoWorksOnAdvanceable() public {
+        spp.setState(ISPPMin.ProposalState.Advanceable);
+        vm.prank(guardian);
+        relay.veto(7);
+        assertTrue(spp.called());
+    }
+
+    function test_AgentCanPauseItself() public {
+        vm.prank(agent);
+        relay.pause();
+        assertTrue(relay.paused());
+    }
+
+    function test_NonGuardianCannotPause() public {
+        vm.prank(address(0xBAD));
+        vm.expectRevert(GuardianRelay.Unauthorized.selector);
+        relay.pause();
+    }
+
+    function test_SetAgentWalletIsDaoOnly() public {
+        vm.prank(address(0xBAD));
+        vm.expectRevert(GuardianRelay.Unauthorized.selector);
+        relay.setAgentWallet(address(0xBEEF));
+    }
+
+    /// Rotation moves the self-pause power with the key, in one call.
+    function test_RotatedAgentPausesInstead() public {
+        vm.prank(dao);
+        relay.setAgentWallet(address(0xBEEF));
+        vm.prank(agent);
+        vm.expectRevert(GuardianRelay.Unauthorized.selector);
+        relay.pause();
+        vm.prank(address(0xBEEF));
+        relay.pause();
+        assertTrue(relay.paused());
     }
 }

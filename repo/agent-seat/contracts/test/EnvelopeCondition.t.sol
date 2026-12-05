@@ -99,6 +99,24 @@ contract EnvelopeConditionTest is Test {
         ));
     }
 
+    /// WETH quoted as token1: the cap and the declared notional must both read `amount1`.
+    function _mintWethAsToken1(uint256 amt0, uint256 amt1) internal view returns (EnvelopeCondition.Action[] memory a) {
+        a = new EnvelopeCondition.Action[](2);
+        a[0] = EnvelopeCondition.Action(address(meter), 0, abi.encodeWithSignature("consume(uint256,bytes32)", amt1, bytes32(uint256(1))));
+        a[1] = EnvelopeCondition.Action(address(npm), 0, abi.encodeWithSignature(
+            "mint((address,address,uint24,int24,int24,uint256,uint256,uint256,uint256,address,uint256))",
+            address(0xBEEF), address(weth), uint24(500), -197_400, -196_800, amt0, amt1, 0, 0, dao, block.timestamp + 1 hours
+        ));
+    }
+
+    function test_WethAsToken1UnderCapPasses() public view {
+        assertTrue(_granted(_mintWethAsToken1(1e18, 5e16)));
+    }
+
+    function test_WethAsToken1OverCapFails() public view {
+        assertFalse(_granted(_mintWethAsToken1(4e18, 2e17)));
+    }
+
     function _granted(EnvelopeCondition.Action[] memory a) internal view returns (bool) {
         return env.isGranted(dao, spp, EXECUTE_ID, abi.encodeWithSignature("execute(bytes32,(address,uint256,bytes)[],uint256)", bytes32(0), a, 0));
     }
