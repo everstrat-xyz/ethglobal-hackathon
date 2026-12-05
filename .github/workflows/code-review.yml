@@ -21,6 +21,8 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -56,6 +58,7 @@ jobs:
       # Posts the verdict as a comment, and fails the check on "fail" or on no verdict,
       # so a review that did not run never looks like a pass.
       - name: Post the verdict
+        id: verdict
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,7 +80,55 @@ jobs:
           printf '**Claude review: %s** for %s (%s blocking issues)\n\n' "$verdict" "$short" "$issues" > body.md
           printf '%s' "$OUTPUT" | jq -r '.summary' >> body.md
           gh pr comment "$PR" -R "$REPO" --body-file body.md
+          echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
           if [ "$verdict" = "fail" ]; then
             echo "::error::The review found $issues blocking issues."
+            exit 1
+          fi
+
+  # Merges the pull request when the review passes. To hold a pull request back, keep it a draft.
+  # It does not merge if the pull request was closed or turned into a draft, got a new push
+  # during the review, or someone's latest review asks for changes.
+  merge:
+    needs: review
+    if: needs.review.outputs.verdict == 'pass'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Merge
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          info=$(gh pr view "$PR" -R "$REPO" --json state,isDraft,headRefOid --jq '"\(.state) \(.isDraft) \(.headRefOid)"')
+          read -r state draft head <<< "$info"
+          if [ "$state" != "OPEN" ] || [ "$draft" != "false" ] || [ "$head" != "$SHA" ]; then
+            echo "Not merging: state $state, draft $draft, head ${head:0:7} (reviewed ${SHA:0:7})."
+            exit 0
+          fi
+
+          # Each person's latest approve, request-changes or dismissed review counts; comments do not.
+          blockers=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
+            --jq '.[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED") | "\(.user.login) \(.state)"' \
+            | awk '{ last[$1] = $2 } END { for (u in last) if (last[u] == "CHANGES_REQUESTED") print u }' \
+            | sort | paste -sd ' ' -)
+          if [ -n "$blockers" ]; then
+            printf 'The review passed, but this was not merged: changes are requested by %s.\n' "$blockers" > body.md
+            gh pr comment "$PR" -R "$REPO" --body-file body.md
+            exit 0
+          fi
+
+          if ! gh pr merge "$PR" -R "$REPO" --merge --match-head-commit "$SHA" 2> err.txt; then
+            { printf 'The review passed, but the merge failed:\n\n```\n'; cat err.txt; printf '```\n'; } > body.md
+            gh pr comment "$PR" -R "$REPO" --body-file body.md
+            cat err.txt >&2
             exit 1
           fi
