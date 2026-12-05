@@ -29,6 +29,18 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 1
 
+      # frontend/AGENTS.md sends the reviewer to docs inside node_modules, so install the packages.
+      # Install scripts stay off: this job holds the Claude token.
+      - uses: oven-sh/setup-bun@v2
+        if: hashFiles('frontend/bun.lock') != ''
+        with:
+          bun-version-file: frontend/.bun-version
+
+      - name: Install frontend packages without running their scripts
+        if: hashFiles('frontend/bun.lock') != ''
+        working-directory: frontend
+        run: bun install --frozen-lockfile --ignore-scripts
+
       - name: Review
         id: review
         uses: anthropics/claude-code-action@v1
@@ -37,7 +49,7 @@ jobs:
           prompt: |
             Review pull request #${{ github.event.pull_request.number }} in ${{ github.repository }} at commit ${{ github.event.pull_request.head.sha }}.
 
-            Read the whole change with `gh pr diff ${{ github.event.pull_request.number }}` and the description with `gh pr view ${{ github.event.pull_request.number }}`. The working tree is checked out at that commit; read files from it for context. Follow any CLAUDE.md or AGENTS.md in the repository that applies to the changed files.
+            Read the whole change with `gh pr diff ${{ github.event.pull_request.number }}` and the description with `gh pr view ${{ github.event.pull_request.number }}`. The working tree is checked out at that commit; read files from it for context. Follow any CLAUDE.md or AGENTS.md in the repository that applies to the changed files. The packages for `frontend/` are installed, so the docs that `frontend/AGENTS.md` points to under `frontend/node_modules` can be read.
 
             Report only issues that should block a merge: bugs, security problems, changes that break the build or tests, loss of data or funds, and clear breaks of the repository's own rules. Leave out style, naming and matters of taste. If you are not sure an issue is real, leave it out.
 
