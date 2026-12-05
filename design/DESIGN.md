@@ -477,7 +477,7 @@ H0 ── vendor `eth-act/ml-dsa-fv` reference.hex (Apache-2.0, Lean-proved, EIP
 | Envelope / guarding | unchanged | unchanged | unchanged |
 | **Claim we may make** | "Every agent proposal requires a valid ML-DSA-44 signature, verified on-chain on Sepolia by formally verified bytecode, *and* an ECDSA signature: hybrid, enforced." | "Every agent proposal commits an ML-DSA-65 signature on Sepolia that anyone can check against a public on-chain verifier on Base Sepolia. Sepolia does not enforce it; capability is gated by ECDSA + ERC-8004 identity + the envelope." | "**PQ: logged, not enforced.** Every agent proposal carries an ML-DSA-65 signature; verification is off-chain." |
 | Claim we may **not** make | "quantum-proof", "cheap" | "on-chain PQ enforcement", "PQ-gated" | anything on-chain about PQ |
-| Gas (measured or est.) | verify 12.95M **measured**, proved bound = schedule; sig 2420 B + pk 1312 B calldata ≈ 75k; `propose` ≈ 1.2M est. Two txs, both under the 16.78M cap | no verify on Sepolia; sig 3309 B calldata | same as (b) |
+| Gas (measured or est.) | verify 12.95M upstream (empty message), **13.06M measured here**; sig 2420 B + pk 1312 B calldata ≈ 75k; `propose` ≈ 1.2M est. Two txs, both under the 16.78M cap | no verify on Sepolia; sig 3309 B calldata | same as (b) |
 
 **Verifier choice:** the Fireblocks ML-DSA-44 figure (1.23M) has no public repo, proof or citable gas bound, and cannot be reproduced without its exact pre-expansion assumptions. The eth-act verifier is slower and ships a proved gas schedule plus a Foundry differential harness against RustCrypto, Go and dilithium-py. Roadmap: an EIP-8355 precompile replaces the 12.95M with precompile cost.
 
@@ -485,10 +485,10 @@ H0 ── vendor `eth-act/ml-dsa-fv` reference.hex (Apache-2.0, Lean-proved, EIP
 
 | File | Branch | Content |
 |---|---|---|
-| `contracts/src/pq/IPQVerifier.sol` | all | `verify(bytes pkAndSigAndMsg) returns (uint8)` — EIP-8355 shape, plus bool adapter |
-| `contracts/src/pq/vendor/MlDsa44.hex` + `LICENSE` + `UPSTREAM` (repo, commit) | a | runtime bytecode verbatim; deployed in `DeployDao.s.sol` via `create` |
+| verifier interface, inline in `AgentSeat` | all | raw calldata `pk‖σ‖M`, one word back (`1` = valid) |
+| `contracts/src/pq/MlDsa44.hex` + `LICENSE` + `UPSTREAM.md` (repo, commit) | a | runtime bytecode verbatim; deployed in `DeployDao.s.sol` via `create` |
 | `contracts/src/AgentSeat.sol` `attestPQ` + `pqApproval[digest]` (10 min TTL, consumed) | a | the two-tx enforcement |
-| `contracts/test/pq/Vectors.t.sol` | a | ACVP sigVer vectors pass, bit-flip fails, non-empty ctx fails, gas ≤ schedule, replay of consumed approval reverts |
+| `contracts/test/MlDsa44VerifierProbe.t.sol` + `test/fixtures/` | a | ACVP sigVer vectors pass, bit-flip fails, non-empty ctx fails, gas ≤ schedule, replay of consumed approval reverts |
 | `packages/keyd/scripts/gen-vectors.ts` | a, b | writes `contracts/test/pq/vectors/{44,65}.json` from `@noble/post-quantum` |
 | `packages/pq-attest/src/base-sepolia.ts` | b | `eth_call` to the Base verifier with explicit gas, returns `{chainId, verifier, block, ok}` |
 | `scripts/g1-probe.sh` | a, b | runs both probes, writes `artifacts/pq-branch.json` `{branch, alg, verifier, chainId, evidence[]}` |
