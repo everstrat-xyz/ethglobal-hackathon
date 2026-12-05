@@ -5,11 +5,11 @@ import {
   CollapsiblePanel,
   CollapsibleTrigger,
 } from "@ui-sdk/react/collapsible";
-import { Meter, MeterIndicator, MeterTrack } from "@ui-sdk/react/meter";
-import { ChevronDownIcon, FingerprintIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import {
-  ANALYTICS_CARD_CLASS,
-  ANALYTICS_TITLE_CLASS,
+  ANALYTICS_LABEL_CLASS,
+  ANALYTICS_PANEL_CLASS,
 } from "@/components/ui/analytics-layout";
 import { cn } from "@/lib/utils";
 import {
@@ -20,109 +20,116 @@ import {
   formatWeth,
   getBudget,
 } from "./demo-model";
+import { CopyValue, Mono, PanelHeader, SourceTag } from "./ledger";
+
+function SpecRow({
+  label,
+  source,
+  children,
+}: {
+  label: string;
+  source?: "CHAIN" | "METER" | "DEMO";
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-3 py-2.5">
+      <dt className={ANALYTICS_LABEL_CLASS}>{label}</dt>
+      <dd className="ml-auto flex min-w-0 flex-col items-end text-right tabular-nums">
+        {children}
+        {source ? <SourceTag source={source} separator={false} /> : null}
+      </dd>
+    </div>
+  );
+}
+
+// A different sample hash after each key rotation.
+function samplePqKeyHash(epoch: number) {
+  const hash = demoAgent.pqKeyHash;
+  const shift = ((epoch - 1) * 8) % hash.length;
+  return `0x${hash.slice(shift)}${hash.slice(0, shift)}`;
+}
 
 export function AgentMandate({ state }: { state: DemoState }) {
   const { remaining, used, executions } = getBudget(state);
-  const limits = [
-    { label: "Allowed pool", value: `${demoAgent.pool} · ${demoAgent.fee}` },
-    {
-      label: "Executions",
-      value: `${executions} of ${demoMandate.maxExecutions} used`,
-    },
-    {
-      label: "Between executions",
-      value: `${demoMandate.minGapMinutes} min minimum`,
-    },
-    {
-      label: "Range width",
-      value: `${formatTicks(demoMandate.minWidth)}–${formatTicks(demoMandate.maxWidth)} ticks`,
-    },
-    { label: "Veto window", value: `${demoMandate.vetoWindowMinutes} min` },
-  ];
+  const pqKeyHash = samplePqKeyHash(state.keyEpoch);
 
   return (
-    <aside
-      aria-labelledby="mandate-heading"
-      className={cn(ANALYTICS_CARD_CLASS, "p-4 sm:p-6")}
-    >
-      <h2 id="mandate-heading" className={ANALYTICS_TITLE_CLASS}>
-        Agent mandate
-      </h2>
-      <div className="mt-4 rounded-2xl bg-surface-soft p-4">
-        <p className="text-xs font-medium text-muted-foreground">
-          Budget remaining
-        </p>
-        <p className="mt-1.5 flex flex-wrap items-baseline gap-1.5 leading-none">
-          <strong className="text-[clamp(2rem,4vw,2.65rem)] font-semibold tracking-[-0.075em] tabular-nums">
-            {formatWeth(remaining)}
-          </strong>
-          <span className="text-sm font-medium text-muted-foreground">
-            WETH
-          </span>
-        </p>
-        <Meter
-          value={used}
-          max={state.budget}
-          aria-label="WETH budget used"
-          getValueLabel={(value) =>
-            `${formatWeth(value)} of ${formatWeth(state.budget)} WETH used`
-          }
-          className="mt-4"
-        >
-          <MeterTrack className="h-2 w-full overflow-hidden rounded-full bg-surface-strong">
-            <MeterIndicator className="h-full rounded-full bg-chart-green motion-safe:transition-[width]" />
-          </MeterTrack>
-        </Meter>
-        <p className="mt-2 text-xs text-muted-foreground tabular-nums">
-          {formatWeth(used)} / {formatWeth(state.budget)} WETH used this window
-        </p>
-      </div>
-
-      <dl className="mt-3 divide-y divide-border">
-        {limits.map(({ label, value }) => (
-          <div
-            key={label}
-            className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2.5 text-sm"
-          >
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="font-medium tabular-nums">{value}</dd>
-          </div>
-        ))}
+    <aside aria-labelledby="mandate-heading" className={ANALYTICS_PANEL_CLASS}>
+      <PanelHeader
+        id="mandate-heading"
+        title="Agent mandate"
+        note="Current window"
+      />
+      <dl className="divide-y divide-border">
+        <SpecRow label="Budget remaining" source="METER">
+          <Mono className="block">{formatWeth(remaining)} WETH</Mono>
+          <Mono className="block text-xs text-muted-foreground">
+            {formatWeth(used)} / {formatWeth(state.budget)} used
+          </Mono>
+        </SpecRow>
+        <SpecRow label="Allowed pool">
+          <Mono>
+            {demoAgent.pool} · {demoAgent.fee}
+          </Mono>
+        </SpecRow>
+        <SpecRow label="Executions" source="METER">
+          <Mono>
+            {executions} of {demoMandate.maxExecutions} used
+          </Mono>
+        </SpecRow>
+        <SpecRow label="Between executions">
+          <Mono>{demoMandate.minGapMinutes} min minimum</Mono>
+        </SpecRow>
+        <SpecRow label="Range width">
+          <Mono>
+            {formatTicks(demoMandate.minWidth)}–
+            {formatTicks(demoMandate.maxWidth)} ticks
+          </Mono>
+        </SpecRow>
+        <SpecRow label="Veto window">
+          <Mono>{demoMandate.vetoWindowMinutes} min</Mono>
+        </SpecRow>
       </dl>
 
-      <Collapsible className="mt-2 border-t border-border pt-3">
-        <CollapsibleTrigger className="group flex min-h-9 w-full items-center gap-2 rounded-lg text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <FingerprintIcon
-            aria-hidden="true"
-            className="size-4 text-muted-foreground"
-          />
-          <span className="flex-1">Identity &amp; proofs</span>
-          <ChevronDownIcon
-            aria-hidden="true"
-            className="size-4 text-muted-foreground group-data-open:rotate-180"
-          />
-        </CollapsibleTrigger>
+      <Collapsible defaultOpen className="border-t border-border">
+        <h3>
+          <CollapsibleTrigger
+            className={cn(
+              ANALYTICS_LABEL_CLASS,
+              "group flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-foreground hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            )}
+          >
+            Identity &amp; proofs
+            <ChevronDownIcon
+              aria-hidden="true"
+              className="size-4 text-muted-foreground group-data-open:rotate-180"
+            />
+          </CollapsibleTrigger>
+        </h3>
         <CollapsiblePanel>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Sample identity and verification data.
-          </p>
-          <dl className="mt-2 flex flex-col gap-2">
-            <div className="flex flex-wrap justify-between gap-x-2 text-xs">
-              <dt className="text-muted-foreground">ERC-8004 ID</dt>
-              <dd className="font-mono">#{demoAgent.registryId}</dd>
-            </div>
-            <div className="flex flex-wrap justify-between gap-x-2 text-xs">
-              <dt className="text-muted-foreground">Identity owner</dt>
-              <dd>DAO treasury</dd>
-            </div>
-            <div className="flex flex-wrap justify-between gap-x-2 text-xs">
-              <dt className="text-muted-foreground">Signature mode</dt>
-              <dd>ML-DSA-44 enforced</dd>
-            </div>
-            <div className="flex flex-wrap justify-between gap-x-2 text-xs">
-              <dt className="text-muted-foreground">Key epoch</dt>
-              <dd className="font-mono">{state.keyEpoch}</dd>
-            </div>
+          <dl className="divide-y divide-border border-t border-border">
+            <SpecRow label="ENS name" source="CHAIN">
+              <CopyValue label="ENS name" value={demoAgent.ensName} />
+            </SpecRow>
+            <SpecRow label="ERC-8004 ID" source="CHAIN">
+              <Mono>#{demoAgent.registryId}</Mono>
+            </SpecRow>
+            <SpecRow label="PQ key hash" source="DEMO">
+              <CopyValue
+                label="PQ key hash"
+                value={pqKeyHash}
+                display={`${pqKeyHash.slice(0, 8)}…${pqKeyHash.slice(-6)}`}
+              />
+            </SpecRow>
+            <SpecRow label="Identity owner">
+              <Mono>DAO treasury</Mono>
+            </SpecRow>
+            <SpecRow label="Signature mode">
+              <Mono>ML-DSA-44 enforced</Mono>
+            </SpecRow>
+            <SpecRow label="Key epoch">
+              <Mono>{state.keyEpoch}</Mono>
+            </SpecRow>
           </dl>
         </CollapsiblePanel>
       </Collapsible>

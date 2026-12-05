@@ -9,77 +9,49 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@ui-sdk/react/alert-dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@ui-sdk/react/select";
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  PauseIcon,
-  PlayIcon,
-  ShieldXIcon,
-} from "lucide-react";
+import { useId } from "react";
+import { LEDGER_HEAD_CLASS } from "@/components/ui/analytics-layout";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export function DemoSelect<T extends string>({
   label,
   items,
   value,
   onChange,
+  className,
 }: {
   label: string;
   items: { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
+  className?: string;
 }) {
+  const id = useId();
+
   return (
-    <div className="min-w-0">
-      <Select
-        items={items}
-        value={value}
-        onValueChange={(next) => {
-          if (next !== null) onChange(next);
-        }}
+    <div className={cn("flex items-center gap-2 pl-2.5", className)}>
+      <label
+        htmlFor={id}
+        className={cn(LEDGER_HEAD_CLASS, "shrink-0 whitespace-nowrap")}
       >
-        <SelectLabel className="mb-1.5 block text-xs font-medium text-muted-foreground">
-          {label}
-        </SelectLabel>
-        <SelectTrigger className="flex h-10 w-full items-center justify-between gap-2 rounded-full border border-control-border bg-card px-3 text-left text-sm font-medium whitespace-nowrap hover:bg-surface-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <SelectValue className="truncate" />
-          <ChevronDownIcon
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground"
-          />
-        </SelectTrigger>
-        <SelectContent
-          align="start"
-          sideOffset={6}
-          collisionPadding={12}
-          className="z-30 max-h-(--available-height) min-w-(--anchor-width) overflow-auto rounded-2xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none"
-        >
-          {items.map((item) => (
-            <SelectItem
-              key={item.value}
-              value={item.value}
-              className="flex min-h-9 items-center justify-between gap-3 rounded-xl px-2.5 py-1.5 text-sm data-highlighted:bg-surface-soft"
-            >
-              {item.label}
-              <SelectItemIndicator>
-                <CheckIcon
-                  aria-hidden="true"
-                  className="size-4 text-success-ink"
-                />
-              </SelectItemIndicator>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(event) => {
+          const next = items.find((item) => item.value === event.target.value);
+          if (next) onChange(next.value);
+        }}
+        className="h-full min-w-0 flex-1 rounded-none border-0 bg-card pr-1 text-xs text-foreground hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
+        {items.map((item) => (
+          <option key={item.value} value={item.value}>
+            {item.label}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }
@@ -91,8 +63,8 @@ const confirmationCopy = {
     detail:
       "Simulate the approved change after the timelock has elapsed. It applies to this demo session.",
     confirm: "Confirm DAO execution",
-    icon: PlayIcon,
-    variant: "success",
+    trigger: "brand",
+    variant: "brand",
   },
   execute: {
     label: "Execute proposal",
@@ -100,8 +72,8 @@ const confirmationCopy = {
     detail:
       "Simulate opening the proposed Uniswap v3 position for the DAO. This updates the demo budget and shows a sample receipt.",
     confirm: "Confirm execution",
-    icon: PlayIcon,
-    variant: "success",
+    trigger: "brand",
+    variant: "brand",
   },
   veto: {
     label: "Veto proposal",
@@ -109,7 +81,7 @@ const confirmationCopy = {
     detail:
       "Simulate a guardian veto. The proposal will close and the DAO’s liquidity will stay unchanged.",
     confirm: "Confirm veto",
-    icon: ShieldXIcon,
+    trigger: "outline",
     variant: "destructive",
   },
   pause: {
@@ -118,7 +90,7 @@ const confirmationCopy = {
     detail:
       "Simulate the guardian pause. Agent proposals cannot execute while the agent is paused.",
     confirm: "Confirm pause",
-    icon: PauseIcon,
+    trigger: "outline",
     variant: "destructive",
   },
 } as const;
@@ -126,20 +98,16 @@ const confirmationCopy = {
 export function ConfirmDemoAction({
   action,
   disabled,
+  className,
   onConfirm,
 }: {
   action: keyof typeof confirmationCopy;
   disabled?: boolean;
+  className?: string;
   onConfirm: () => void;
 }) {
-  const {
-    label,
-    title,
-    detail,
-    confirm,
-    icon: Icon,
-    variant,
-  } = confirmationCopy[action];
+  const { label, title, detail, confirm, trigger, variant } =
+    confirmationCopy[action];
 
   return (
     <AlertDialog
@@ -151,31 +119,28 @@ export function ConfirmDemoAction({
         disabled={disabled}
         render={
           <Button
-            variant={action === "execute" ? "success" : "outline"}
-            className="h-10 rounded-full"
+            variant={disabled ? "outline" : trigger}
+            className={className}
           />
         }
       >
-        <Icon aria-hidden="true" />
         {label}
       </AlertDialogTrigger>
       <AlertDialogBackdrop className="fixed inset-0 z-40 bg-black/50" />
-      <AlertDialogContent className="fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-1/2 flex-col gap-3 rounded-[24px] border border-border bg-card p-6 text-card-foreground shadow-xl outline-none">
-        <AlertDialogTitle className="pr-4 text-xl font-semibold tracking-tight">
+      <AlertDialogContent className="fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-1/2 flex-col gap-2 border border-border bg-card p-4 text-[13px] text-card-foreground outline-none">
+        <AlertDialogTitle className="text-base font-semibold">
           {title}
         </AlertDialogTitle>
-        <AlertDialogDescription className="text-sm leading-6 text-muted-foreground">
+        <AlertDialogDescription className="leading-6 text-muted-foreground">
           {detail}
         </AlertDialogDescription>
         <div className="mt-3 flex flex-wrap justify-end gap-2">
-          <AlertDialogClose
-            render={<Button variant="outline" className="h-10 rounded-full" />}
-          >
+          <AlertDialogClose render={<Button variant="outline" />}>
             Cancel
           </AlertDialogClose>
           <AlertDialogClose
             value="confirm"
-            render={<Button variant={variant} className="h-10 rounded-full" />}
+            render={<Button variant={variant} />}
           >
             {confirm}
           </AlertDialogClose>

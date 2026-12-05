@@ -7,6 +7,9 @@ export const demoAgent = {
   fee: "0.05%",
   proposalId: 12,
   tokenId: 418,
+  submittedAt: "2026-12-05 09:14:07 UTC",
+  submittedBlock: 5912441,
+  pqKeyHash: "9f3c1a7e52b84d06e1c97a3f0b6d285c4471ae90d3f862b15ca0e7943b1d6f28",
 };
 
 export const demoMandate = {
@@ -71,6 +74,8 @@ export const scenarioCopy = {
   draft: {
     label: "Draft",
     tone: "neutral",
+    mark: "muted",
+    vetoWindow: "not started",
     heading: "Draft validated",
     detail:
       "Submit this sample intent as the agent to start the review window.",
@@ -78,24 +83,32 @@ export const scenarioCopy = {
   review: {
     label: "In review",
     tone: "warning",
+    mark: "pending",
+    vetoWindow: "02:41",
     heading: "Execution opens in 02:41",
     detail: "Any guardian can veto while the proposal is pending.",
   },
   ready: {
     label: "Ready to execute",
     tone: "success",
+    mark: "ready",
+    vetoWindow: "elapsed",
     heading: "Ready to execute",
     detail: "The review window has passed and the execution simulation passes.",
   },
   blocked: {
     label: "Blocked by mandate",
     tone: "error",
+    mark: "halted",
+    vetoWindow: "elapsed",
     heading: "Market moved outside the mandate",
     detail: `Spot is ${demoRange.volatileSpot - demoRange.twap} ticks from the ${demoMandate.twapMinutes}-minute TWAP. The limit is ${demoMandate.spotTolerance} ticks.`,
   },
   budgetBlocked: {
     label: "WETH budget limit",
     tone: "error",
+    mark: "halted",
+    vetoWindow: "elapsed",
     heading: "Not enough WETH budget",
     detail:
       "The proposal needs 0.025 WETH and the current window has 0.010 WETH left.",
@@ -103,18 +116,24 @@ export const scenarioCopy = {
   executionLimit: {
     label: "Execution limit",
     tone: "error",
+    mark: "halted",
+    vetoWindow: "elapsed",
     heading: "Execution limit reached",
     detail: "The DAO has used all three executions in this budget window.",
   },
   cooldown: {
     label: "Cooldown",
     tone: "warning",
+    mark: "pending",
+    vetoWindow: "elapsed",
     heading: "Execution cooldown is active",
     detail: `The mandate requires at least ${demoMandate.minGapMinutes} minutes between executions.`,
   },
   invalid: {
     label: "Invalid intent",
     tone: "error",
+    mark: "halted",
+    vetoWindow: "not started",
     heading: "The planner rejected the intent",
     detail:
       "The proposed recipient was outside the mandate. The planner stopped before submission.",
@@ -122,6 +141,8 @@ export const scenarioCopy = {
   unattested: {
     label: "Signature rejected",
     tone: "error",
+    mark: "halted",
+    vetoWindow: "not started",
     heading: "PQ signature attestation failed",
     detail:
       "Agent Seat cannot create this proposal without a valid attestation.",
@@ -129,18 +150,24 @@ export const scenarioCopy = {
   vetoed: {
     label: "Vetoed",
     tone: "error",
+    mark: "halted",
+    vetoWindow: "closed",
     heading: "Vetoed by a guardian",
     detail: "The proposal is closed. The DAO’s liquidity is unchanged.",
   },
   expired: {
     label: "Expired",
     tone: "neutral",
+    mark: "muted",
+    vetoWindow: "closed",
     heading: "The proposal expired",
     detail: "The execution deadline passed before the proposal was executed.",
   },
   executed: {
     label: "Executed",
     tone: "success",
+    mark: "done",
+    vetoWindow: "elapsed",
     heading: `Position NFT #${demoAgent.tokenId} minted to the DAO`,
     detail:
       "The DAO owns the new Uniswap v3 position. The budget reflects this execution.",
@@ -150,6 +177,7 @@ export const scenarioCopy = {
 const pausedCopy = {
   label: "Blocked by pause",
   tone: "warning",
+  mark: "halted",
   heading: "Agent paused",
   detail:
     "Agent execution is on hold. Resuming the agent requires DAO governance.",
