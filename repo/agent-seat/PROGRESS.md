@@ -16,8 +16,9 @@ Spec: `design/DESIGN.md`. Started 2026-12-05, deadline 2026-12-06.
 ## Not done
 
 - Deploy the verifier to Sepolia; wire `attestPQ` → `propose`.
-- `AgentSeatSetup`, deploy script, permission audit, fork test against real Sepolia NPM/pools.
-- ENSv2 registration, ERC-8004, CLI, skill repo.
+- AgentSeatSetup, deploy script, permission audit, fork test against real Sepolia NPM/pools.
+- Permission audit, ENSv2 registration, ERC-8004, CLI, skill repo.
+- Skill repo is **started, separate repo** `everstrat-xyz/dao-lp-skills`: upstream vendored verbatim at 989dbaf with pin + sync + CI, intent schema, compiler (golden-tested against `cast`), validator with `E_*` codes, 9 tests. Missing there: T08 fixture set, V3 against a deployed envelope, T14 dry-run in Hermes. Push blocked — fine-grained token is scoped to the hackathon repo only.
 
 ## Commands
 
