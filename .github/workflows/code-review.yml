@@ -51,6 +51,8 @@ jobs:
 
             Read the whole change with `gh pr diff ${{ github.event.pull_request.number }}` and the description with `gh pr view ${{ github.event.pull_request.number }}`. The working tree is checked out at that commit; read files from it for context. Follow any CLAUDE.md or AGENTS.md in the repository that applies to the changed files. The packages for `frontend/` are installed, so the docs that `frontend/AGENTS.md` points to under `frontend/node_modules` can be read.
 
+            Apart from reading files, the only commands you can run are the gh commands named in these instructions. You cannot run builds, type checks, linters or tests.
+
             Report only issues that should block a merge: bugs, security problems, changes that break the build or tests, loss of data or funds, and clear breaks of the repository's own rules. Leave out style, naming and matters of taste. If you are not sure an issue is real, leave it out.
 
             Before commenting, list the existing inline comments with `gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments` and do not repeat one that is already there.
@@ -61,7 +63,7 @@ jobs:
 
             If you could not read the whole diff, or a command you needed was refused, return verdict "fail" and give the reason in the summary.
 
-            Return verdict "fail" if any blocking issue is present in this commit, including issues commented on earlier that are still unfixed; otherwise "pass". Return issues as the number of blocking issues, and summary as two to five sentences of Markdown on what you checked and what you found.
+            Return verdict "fail" if any blocking issue is present in this commit, including issues commented on earlier that are still unfixed; otherwise "pass". Return issues as the number of blocking issues, and summary as two to five sentences of Markdown on what you checked and what you found. Describe only what you read. Never say that a build, type check, linter or test ran or passed.
           claude_args: |
             --max-turns 40
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*),Read,Grep,Glob"
