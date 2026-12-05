@@ -1,0 +1,49 @@
+{
+  "_note": "Dummy Foundry broadcast for testing txtable. Hashes and addresses are made up.",
+  "transactions": [
+    {
+      "hash": "0x1111111111111111111111111111111111111111111111111111111111111111",
+      "transactionType": "CREATE",
+      "contractName": "EnvelopeCondition",
+      "contractAddress": "0x00000000000000000000000000000000000e0e01",
+      "function": null,
+      "arguments": [],
+      "transaction": { "from": "0x00000000000000000000000000000000000d0d01", "to": null, "nonce": "0x0", "chainId": "0xaa36a7" },
+      "additionalContracts": [],
+      "isFixedGasLimit": false
+    },
+    {
+      "hash": "0x2222222222222222222222222222222222222222222222222222222222222222",
+      "transactionType": "CALL",
+      "contractName": "AgentSeat",
+      "contractAddress": "0x00000000000000000000000000000000000a5e47",
+      "function": "propose((address,uint256,bytes)[],bytes,uint64,bytes,bytes,bytes)",
+      "arguments": [],
+      "transaction": { "from": "0x00000000000000000000000000000000000a9e47", "to": "0x00000000000000000000000000000000000a5e47", "nonce": "0x1", "chainId": "0xaa36a7" },
+      "additionalContracts": [],
+      "isFixedGasLimit": false
+    },
+    {
+      "hash": "0x3333333333333333333333333333333333333333333333333333333333333333",
+      "transactionType": "CALL",
+      "contractName": null,
+      "contractAddress": null,
+      "function": "execute(uint256)",
+      "arguments": ["1"],
+      "transaction": { "from": "0x00000000000000000000000000000000000e0a01", "to": "0x00000000000000000000000000000000000599a1", "nonce": "0x0", "chainId": "0xaa36a7" },
+      "additionalContracts": [],
+      "isFixedGasLimit": true
+    }
+  ],
+  "receipts": [
+    { "transactionHash": "0x1111111111111111111111111111111111111111111111111111111111111111", "status": "0x1", "blockNumber": "0xbb5000", "gasUsed": "0x1e8480", "contractAddress": "0x00000000000000000000000000000000000e0e01" },
+    { "transactionHash": "0x2222222222222222222222222222222222222222222222222222222222222222", "status": "0x1", "blockNumber": "0xbb5001", "gasUsed": "0x124f80", "contractAddress": null },
+    { "transactionHash": "0x3333333333333333333333333333333333333333333333333333333333333333", "status": "0x0", "blockNumber": "0xbb5002", "gasUsed": "0x7530", "contractAddress": null }
+  ],
+  "libraries": [],
+  "pending": [],
+  "returns": {},
+  "timestamp": 1765000000,
+  "chain": 11155111,
+  "commit": "0000000"
+}
