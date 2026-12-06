@@ -10,7 +10,10 @@ import {
   AlertDialogTrigger,
 } from "@ui-sdk/react/alert-dialog";
 import { useId } from "react";
-import { LEDGER_HEAD_CLASS } from "@/components/ui/analytics-layout";
+import {
+  ANALYTICS_LABEL_CLASS,
+  ANALYTICS_PANEL_CLASS,
+} from "@/components/ui/analytics-layout";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -30,11 +33,8 @@ export function DemoSelect<T extends string>({
   const id = useId();
 
   return (
-    <div className={cn("flex items-center gap-2 pl-2.5", className)}>
-      <label
-        htmlFor={id}
-        className={cn(LEDGER_HEAD_CLASS, "shrink-0 whitespace-nowrap")}
-      >
+    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+      <label htmlFor={id} className={ANALYTICS_LABEL_CLASS}>
         {label}
       </label>
       <select
@@ -44,7 +44,7 @@ export function DemoSelect<T extends string>({
           const next = items.find((item) => item.value === event.target.value);
           if (next) onChange(next.value);
         }}
-        className="h-full min-w-0 flex-1 rounded-none border-0 bg-card pr-1 text-xs text-foreground hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        className="h-9 w-full min-w-0 rounded-md border border-control-border bg-card px-2.5 text-sm text-foreground transition-colors hover:bg-hover"
       >
         {items.map((item) => (
           <option key={item.value} value={item.value}>
@@ -127,8 +127,13 @@ export function ConfirmDemoAction({
         {label}
       </AlertDialogTrigger>
       <AlertDialogBackdrop className="fixed inset-0 z-40 bg-black/50" />
-      <AlertDialogContent className="fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-1/2 flex-col gap-2 border border-border bg-card p-4 text-[13px] text-card-foreground outline-none">
-        <AlertDialogTitle className="text-base font-semibold">
+      <AlertDialogContent
+        className={cn(
+          ANALYTICS_PANEL_CLASS,
+          "fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-1/2 flex-col gap-2 p-5 text-sm text-card-foreground outline-none sm:p-6",
+        )}
+      >
+        <AlertDialogTitle className="text-xl leading-tight font-bold tracking-tight">
           {title}
         </AlertDialogTitle>
         <AlertDialogDescription className="leading-6 text-muted-foreground">
