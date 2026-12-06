@@ -30,14 +30,22 @@ export function negotiatedKex(verboseStderr) {
 }
 
 /** ssh argv for one session. `-v` is needed to read the negotiated KEX back. */
-export function sshArgs({ kex, identity, knownHosts, port }) {
+export function sshArgs({ kex, identity, knownHosts, port }, { verbose = true } = {}) {
   return [
-    "-v", "-o", `KexAlgorithms=${kex}`,
+    ...(verbose ? ["-v"] : []), "-o", `KexAlgorithms=${kex}`,
     "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
     "-o", "StrictHostKeyChecking=yes", "-o", `UserKnownHostsFile=${knownHosts}`, "-o", "GlobalKnownHostsFile=/dev/null",
     "-o", "IdentitiesOnly=yes", "-i", identity,
     ...(port ? ["-p", String(port)] : []),
   ];
+}
+
+export function openHermesChat(host, ssh, spawn = spawnSync) {
+  const result = spawn("ssh", ["-t", ...sshArgs(ssh, { verbose: false }), "--", host, "hermes-run chat -t skills"], {
+    stdio: "inherit",
+  });
+  if (result.error) throw new Error(`could not start Hermes chat (${result.error.message})`);
+  return result.status ?? (result.signal === "SIGINT" ? 130 : 1);
 }
 
 /** Drop OpenSSH debug1: lines so callers see only the remote command's stderr. */

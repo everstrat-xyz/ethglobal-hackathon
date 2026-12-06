@@ -16,6 +16,7 @@ import { KEX_MLKEM, pickKex, remote, ok, hostFingerprint, probeSsh } from "./ssh
 import { readKey, VENICE_KEY_PROBE } from "./secrets.mjs";
 import { planEns } from "./ens.mjs";
 import { formatEth as fmtEth, prepareProviders } from "./funding.mjs";
+import { promptLine } from "./prompts.mjs";
 export { readKey } from "./secrets.mjs";
 export class Pending extends Error {}
 export const pending = (msg) => { throw new Pending(msg); };
@@ -33,24 +34,24 @@ const ethToWei = (s) => BigInt(Math.round(Number(s) * 1e9)) * 10n ** 9n;
 const rd = (ctx, to, sig, ...a) => ctx.c.call(to, encodeStatic(sig, ...a));
 const balanceOf = async (ctx, a) => BigInt(await ctx.c.rpc("eth_getBalance", [a, "latest"]));
 
-async function waitForDaoGas(ctx, address, balance) {
+async function waitForDaoGas(ctx, address, balance, minimum, wallet) {
   const { chainId } = ctx.d;
   const chain = chainId === 11155111 ? "Ethereum Sepolia" : chainId === 1 ? "Ethereum Mainnet" : "DAO network";
   const network = `${chain} (chain ID ${chainId})`;
   const currency = chainId === 11155111 ? "test ETH" : chainId === 1 ? "ETH" : "native gas tokens";
   const recipient = checksumAddress(address);
-  const remaining = () => `${fmtEth(ctx.fundWei - balance)} ${currency}`;
+  const remaining = () => `${fmtEth(minimum - balance)} ${currency}`;
   if (!ctx.interactive) {
     pending(`Send at least ${remaining()} to ${recipient} on ${network}. Rerun everfleet up after it arrives.`);
   }
-  ctx.log(`    VM is ready. Fund its wallet to continue DAO setup.
+  ctx.log(`    Fund the ${wallet} to continue DAO setup.
     Network    ${network}
     Recipient  ${recipient}
     Amount     At least ${remaining()}`);
   if (chainId === 11155111) ctx.log("    Sepolia faucets at https://ethereum.org/developers/docs/networks/#sepolia");
   ctx.log("    Waiting for the transfer. Ctrl+C to exit and resume later.");
   let rpcUnavailable = false;
-  while (balance < ctx.fundWei) {
+  while (balance < minimum) {
     await ctx.sleep(5000);
     let updated;
     try { updated = await balanceOf(ctx, address); }
@@ -62,9 +63,36 @@ async function waitForDaoGas(ctx, address, balance) {
     rpcUnavailable = false;
     const changed = updated !== balance;
     balance = updated;
-    if (changed && balance < ctx.fundWei) ctx.log(`    Still needed on ${network}  ${remaining()}`);
+    if (changed && balance < minimum) ctx.log(`    Still needed on ${network}  ${remaining()}`);
   }
-  ctx.log(`    VM wallet funded with ${fmtEth(balance)} ${currency}. Continuing DAO setup.`);
+  ctx.log(`    Received gas on the ${wallet}. Continuing DAO setup.`);
+}
+
+async function guardianSigner(ctx) {
+  const explicit = ctx.opt["guardian-key-file"];
+  const path = explicit ?? ctx.opt["operator-key-file"] ?? join(ctx.dir, "identity.key");
+  const key = explicit ? readKey(path) : ctx.operatorKey;
+  const { addressOf } = await ctx.keydLib();
+  const address = explicit ? addressOf(key) : ctx.operator;
+  const member = decodeUint(await rd(ctx, ctx.d.multisig, "isMember(address)", address)) === 1n;
+  if (!member) pending(`Wallet ${checksumAddress(address)} is not a guardian of DAO ${ctx.d.dao}. Supply an active guardian with --guardian-key-file.`);
+  if (!explicit && !ctx.interactive) pending(`Wallet ${checksumAddress(address)} is a guardian. Use --guardian-key-file ${ctx.shellQuote(path)} to authorize signing in a script.`);
+  return { path, key, address, explicit };
+}
+
+async function confirmGuardian(ctx, guardian, action, gasReserve) {
+  if (!guardian.explicit) {
+    const answer = await (ctx.ask ?? promptLine)(`${action} as guardian ${checksumAddress(guardian.address)}? [y/N]: `);
+    if (!/^y(?:es)?$/i.test(answer)) pending("Guardian transaction cancelled.");
+  }
+  const { feeCaps } = await ctx.keydLib();
+  const [balance, { maxFeePerGas }] = await Promise.all([
+    balanceOf(ctx, guardian.address), feeCaps(ctx.c.rpc),
+  ]);
+  const estimated = gasReserve * maxFeePerGas;
+  if (balance < estimated) {
+    await waitForDaoGas(ctx, guardian.address, balance, estimated, "guardian wallet");
+  }
 }
 
 /** Child env for `aleph`: the operator key reaches it through the environment, never argv. */
@@ -326,7 +354,7 @@ mv "$tmp" /run/keyd/venice`, { input: key }), "install Venice key");
       const from = path ? addressOf(key) : ctx.operator;
       const { maxFeePerGas } = await feeCaps(ctx.c.rpc);
       if (await balanceOf(ctx, from) < topUp + 21000n * maxFeePerGas) {
-        return waitForDaoGas(ctx, to, balance);
+        return waitForDaoGas(ctx, to, balance, ctx.fundWei, "VM wallet");
       }
       const res = await sendWith(key, to, "0x", ctx.rpc, topUp, 21000n);
       if (res.status !== "success") throw new Error(`funding tx ${res.hash} ${res.status}`);
@@ -344,8 +372,9 @@ mv "$tmp" /run/keyd/venice`, { input: key }), "install Venice key");
       // The wallet's EIP-712 consent is signed inside the VM; only the typed-data file crosses the wire.
       writeFileSync(consent, `#!/usr/bin/env bash\nexec ssh ${ctx.spawnArgsForShell()} ${JSON.stringify(target(ctx))} 'KEYD_DIR=/run/keyd keyd consent /dev/stdin' < "$1"\n`, { mode: 0o700 });
       chmodSync(consent, 0o700);
-      if (!ctx.opt["guardian-key-file"]) return pending(`creating the grant proposal needs a guardian of DAO ${ctx.d.dao}. Rerun with --guardian-key-file, or ask a guardian to run ${gov} identity with AGENT_ADDRESS, AGENT_PQ_PK and AGENT_CONSENT_CMD from this profile (${consent}).`);
-      const env = { ...process.env, RPC: ctx.rpc, DEPLOYMENT_FILE: ctx.statePath, AGENT_ADDRESS: a.agentWallet, AGENT_PQ_PK: a.pqPk, AGENT_CONSENT_CMD: consent, DEPLOYER_KEY_FILE: ctx.opt["guardian-key-file"] };
+      const guardian = await guardianSigner(ctx);
+      await confirmGuardian(ctx, guardian, "Create the H1 proposal", 2_000_000n);
+      const env = { ...process.env, RPC: ctx.rpc, DEPLOYMENT_FILE: ctx.statePath, AGENT_ADDRESS: a.agentWallet, AGENT_PQ_PK: a.pqPk, AGENT_CONSENT_CMD: consent, DEPLOYER_KEY_FILE: guardian.path };
       const r = ctx.spawn("bash", [GOVERNANCE, "identity"], { env, timeout: 300000 });
       ctx.log(r.stdout.trim().split("\n").map((l) => `    gov: ${l}`).join("\n"));
       ok(r, "governance.sh identity");
@@ -364,12 +393,11 @@ mv "$tmp" /run/keyd/venice`, { input: key }), "install Venice key");
     async run(ctx) {
       const data = encodeStatic("setAgentWallet(address)", ctx.state.agent.agentWallet);
       // Only a guardian passes the relay's condition (the DAO cannot call it), so a guardian key is needed.
-      if (!ctx.opt["guardian-key-file"]) return pending(`a guardian must call GuardianRelay(${ctx.d.guardianRelay}).setAgentWallet(${ctx.state.agent.agentWallet}); or rerun with --guardian-key-file`);
-      const gKey = readKey(ctx.opt["guardian-key-file"]);
-      const { sendWith, addressOf } = await ctx.keydLib();
-      try { await ctx.c.call(ctx.d.guardianRelay, data, addressOf(gKey)); }
-      catch (e) { return pending(`${addressOf(gKey)} is not a guardian (${e.message})`); }
-      const res = await sendWith(gKey, ctx.d.guardianRelay, data, ctx.rpc);
+      const guardian = await guardianSigner(ctx);
+      const { sendWith } = await ctx.keydLib();
+      await ctx.c.call(ctx.d.guardianRelay, data, guardian.address);
+      await confirmGuardian(ctx, guardian, "Set the GuardianRelay wallet", 150_000n);
+      const res = await sendWith(guardian.key, ctx.d.guardianRelay, data, ctx.rpc);
       if (res.status !== "success") throw new Error(`setAgentWallet tx ${res.hash} ${res.status}`);
       ctx.log(`    relay.setAgentWallet tx ${res.hash}`);
     },

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkS
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { client, sameAddr } from "../chain.mjs";
-import { sshArgs, spawn as realSpawn } from "./ssh.mjs";
+import { KEX_MLKEM, sshArgs, spawn as realSpawn } from "./ssh.mjs";
 import { steps, Pending, ethToWei, fmtEth, alephSign } from "./steps.mjs";
 import { DEFAULT_ENS_RPC } from "./ens.mjs";
 import { readKey } from "./secrets.mjs";
@@ -14,6 +14,13 @@ const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 export const EXIT = { ok: 0, failed: 1, usage: 2, pending: 3 };
 export const validName = (name) => typeof name === "string" && /^[a-z0-9][a-z0-9-]{0,31}$/.test(name);
+
+const profileSsh = (dir, opt, state) => ({
+  kex: state.kex ?? opt.kex ?? KEX_MLKEM,
+  identity: join(dir, "id_ed25519"),
+  knownHosts: join(dir, "known_hosts"),
+  port: opt.port ?? state.sshPort,
+});
 
 export function readProfile(dir) {
   const path = join(dir, "state.json");
@@ -42,7 +49,7 @@ async function withLock(dir, run) {
 
 /** @returns {Promise<number>} exit code */
 export async function up(options) {
-  const { name, opt, log = console.log } = options;
+  const { name, opt, openChat, log = console.log } = options;
   if (!validName(name)) {
     log("usage: everfleet up <name> [--ens name.eth] [--arm] [--host user@host]");
     return EXIT.usage;
@@ -51,7 +58,11 @@ export async function up(options) {
   const dir = resolve(opt["state-dir"] ?? ".everfleet", name);
   if (!arm) return runUp(options, dir, arm);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  return withLock(dir, () => runUp(options, dir, arm));
+  const code = await withLock(dir, () => runUp(options, dir, arm));
+  if (code !== EXIT.ok || !openChat) return code;
+  const state = readProfile(dir);
+  log(`\nOpening Hermes chat for ${name}. Use /exit to return to your shell.`);
+  return openChat(state.host, profileSsh(dir, opt, state));
 }
 
 async function runUp({ name, opt, deployment, legacyDao, rpc, log = console.log, spawn = realSpawn, keydLib, verify }, dir, arm) {
@@ -72,7 +83,7 @@ async function runUp({ name, opt, deployment, legacyDao, rpc, log = console.log,
   const ctx = {
     name, opt, d: deployment, rpc, c: client(rpc), state, statePath, dir, spawn, log, arm,
     floatWei: ethToWei(opt.float ?? "0.01"),
-    ssh: { kex: opt.kex ?? "mlkem768x25519-sha256", identity: join(dir, "id_ed25519"), knownHosts: join(dir, "known_hosts"), port: opt.port ?? state.sshPort },
+    ssh: profileSsh(dir, opt, state),
     fetch: opt.fetch, costsFetch: opt.costsFetch, ask: opt.ask, save, interactive: opt.interactive ?? !!process.stdin.isTTY,
     ensRpc: opt["ens-rpc"] ?? process.env.ENS_RPC ?? DEFAULT_ENS_RPC,
     sleep: opt.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
