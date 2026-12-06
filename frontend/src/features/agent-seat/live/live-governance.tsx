@@ -156,7 +156,7 @@ function ProposalCard({
         "flex min-w-0 flex-col gap-5 p-5 sm:p-6",
       )}
     >
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
         <div className="min-w-0">
           <p className="text-xs font-medium text-muted-foreground">
             {kindLabels[ref.kind]} ·{" "}
@@ -168,7 +168,9 @@ function ProposalCard({
             {proposal.title}
           </h3>
         </div>
-        <StatusMark kind={proposal.tone}>{proposal.status}</StatusMark>
+        <StatusMark kind={proposal.tone} className="shrink-0">
+          {proposal.status}
+        </StatusMark>
       </header>
       {vote || showTiming || executionWindow ? (
         <dl className="grid grid-cols-2 gap-3 rounded-xl bg-surface-soft p-3 sm:grid-cols-3">
@@ -213,7 +215,7 @@ function ProposalCard({
           ) : null}
         </dl>
       ) : null}
-      <details className="min-w-0 rounded-lg border border-border p-3">
+      <details className="mt-auto min-w-0 rounded-lg border border-border p-3">
         <summary className="cursor-pointer text-sm font-medium">
           Proposed actions ({proposal.actions.length})
         </summary>
@@ -532,7 +534,7 @@ export function LiveGovernance({ active }: { active: boolean }) {
       ) : null}
       {snapshot ? (
         snapshot.proposals.length ? (
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div className="proposal-grid grid gap-4 lg:grid-cols-2">
             {snapshot.proposals.map((proposal) => (
               <ProposalCard
                 key={proposalKey(proposal.ref)}
