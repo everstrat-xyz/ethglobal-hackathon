@@ -160,6 +160,23 @@ The `.ts` helpers under `cli/scripts/` need Node ≥ 22.18 (`npm run test:script
 - **Guardian and demo parameters are demo values**: veto window 5 min, timelock 10 min, Multisig approval window 3 days.
 - This is unaudited hackathon code on a testnet.
 
+## Uniswap integration: contracts and lines
+
+Links are pinned to commit `5627f2f`. Our feedback for Uniswap is in [`FEEDBACK.md`](FEEDBACK.md).
+
+| What | Where |
+|---|---|
+| Uniswap's `liquidity-planner` skill, vendored verbatim from `Uniswap/uniswap-ai` at `989dbaf` | [`skill/vendor/uniswap-ai/liquidity-planner/SKILL.md`](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/skill/vendor/uniswap-ai/liquidity-planner/SKILL.md), pin in [`UPSTREAM.md`](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/skill/vendor/uniswap-ai/UPSTREAM.md) |
+| Steps 1 to 7 kept; Step 8 compiles a DAO proposal instead of an app link | [`dao-liquidity-planner/SKILL.md` L38 to L46 and L64 to L75](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/skill/skills/dao-liquidity-planner/SKILL.md#L38-L75) |
+| `NonfungiblePositionManager.mint` calldata, byte-identical to `abi.encodeCall` | [`compile.mjs` L29 to L41](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/skill/skills/dao-liquidity-planner/scripts/compile.mjs#L29-L41) (`mintCalldata`) |
+| The batch: WETH `approve` to the position manager, then `mint` | [`compile.mjs` L64 to L85](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/skill/skills/dao-liquidity-planner/scripts/compile.mjs#L64-L85) |
+| Validator V3: asks the live `EnvelopeCondition` over `eth_call` before anything is signed | [`validate.mjs` L78 to L100](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/skill/skills/dao-liquidity-planner/scripts/validate.mjs#L78-L100) |
+| On-chain gate: only `approve` to the position manager, `mint`, `decreaseLiquidity`, `collect` and `burn` pass | [`EnvelopeCondition.sol` L137 to L149](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/contracts/src/EnvelopeCondition.sol#L137-L149) |
+| Mint checks: recipient is the DAO, deadline, WETH leg, allowlisted pool, width, tick spacing, centre vs the pool's TWAP, spot vs TWAP, WETH cap | [`EnvelopeCondition.sol` L151 to L181](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/contracts/src/EnvelopeCondition.sol#L151-L181) |
+| Pool reads: `observe` (TWAP), `slot0` (spot), `UniswapV3Factory.getPool` | [`EnvelopeCondition.sol` L194 to L221](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/contracts/src/EnvelopeCondition.sol#L194-L221) |
+| Tests: a valid mint passes; wrong recipient, too narrow, off-centre, uncalm and over-cap mints fail | [`EnvelopeCondition.t.sol` L113 to L164](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/contracts/test/EnvelopeCondition.t.sol#L113-L164) |
+| Sepolia addresses: position manager `0x1238…DA52`, factory `0x0227…aC1c`, WETH/USDC 0.05% pool `0x3289…ff1` | [`skill/examples/dao.sepolia.json` L7 to L9](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/skill/examples/dao.sepolia.json#L7-L9), [`deployments/sepolia.json` L32 to L33](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/deployments/sepolia.json#L32-L33) |
+
 ## Docs
 
 | File | What it is |
