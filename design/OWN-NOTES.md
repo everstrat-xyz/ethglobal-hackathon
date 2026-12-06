@@ -93,4 +93,4 @@ Repair path: P1 is a direct Multisig proposal (the Multisig holds `EXECUTE` on t
 
 ENS registered on Sepolia ENSv2 through the deployment the Universal Resolver uses (the GitHub deployments folder lists a different one). Revision item 5 of 2026-12-05 says the relay's `setAgentWallet` is DAO-only; the code authorises it through the guardian condition, so the DAO cannot call it and DESIGN §3.6's rotation batch would revert on that action.
 
-87/87 forge tests (+1 skipped), 21 skill tests, 4 CLI tests.
+forge: 87 passed, 1 skipped; skill: 21 passed; CLI: 4 passed.
