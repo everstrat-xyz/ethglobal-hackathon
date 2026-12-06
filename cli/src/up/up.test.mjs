@@ -292,7 +292,7 @@ test("full up resumes after governance with the same ENS, Aleph VM and user-supp
     }),
     eth_call: ([{ data }]) => {
       const responses = {
-        "ownerOf(uint256)": word(DEPLOY.dao), "agentId()": number(finishedGovernance ? DEPLOY.agentId : 0),
+        "ownerOf(uint256)": word(DEPLOY.dao), "dao()": word(DEPLOY.dao), "agentId()": number(finishedGovernance ? DEPLOY.agentId : 0),
         "pqPkHash()": finishedGovernance ? agent.pqPkHash : number(0),
         "getAgentWallet(uint256)": finishedGovernance ? word(vmWallet) : number(0),
         "agentWallet()": relayWallet, "setAgentWallet(address)": "0x", "paused()": number(0), "attestPQ(bytes32,bytes,uint64)": number(1),
@@ -343,7 +343,10 @@ test("full up resumes after governance with the same ENS, Aleph VM and user-supp
     if (cmd === "ssh-keygen") return ok("256 SHA256:fixture root (ED25519)");
     if (cmd === "ssh-keyscan") return ok("2001:db8::1 ssh-ed25519 TEST\n");
     if (cmd === "bash" && args[0] === "-o") return ok("archive");
-    if (cmd === "bash" && action === "identity") return ok("H1 humanSPP id 19\nH1 multisig sub-proposal id 20");
+    if (cmd === "bash" && action === "identity") {
+      assert.equal(JSON.parse(readFileSync(opts.env.DEPLOYMENT_FILE, "utf8")).deployment.dao, DEPLOY.dao);
+      return ok("H1 humanSPP id 19\nH1 multisig sub-proposal id 20");
+    }
     if (cmd === "ssh") {
       const command = args.at(-1), done = (output = "") => ok(output, verboseOk(KEX_MLKEM));
       if (command.includes("test -x")) return no();
