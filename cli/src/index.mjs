@@ -11,7 +11,8 @@ import {
 } from "./chain.mjs";
 import { audit } from "./audit.mjs";
 import { verify as verifyLinks } from "./verify.mjs";
-import { up, down } from "./up/index.mjs";
+import { up, down, readProfile, validName } from "./up/index.mjs";
+import { selectDeployment } from "./up/deployment.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -23,7 +24,7 @@ const USAGE = `Usage: everfleet <command>
 
   up                         Start interactive setup or resume the homie profile
   up [name] --dry-run        Check ENS availability and show the plan
-  up [name] --arm            Apply changes (use --ens to supply the name in scripts)
+  up [name] --arm            Apply changes (use --dao and --ens in scripts)
   down <name>                Erase the profile's Aleph VM and stop its billing
   verify [name]              Check the DAO seat and ENS records
   status [--host user@host]  Check hybrid SSH and Venice TLS
@@ -122,12 +123,16 @@ try {
   }
   else if (cmd === "status") code = await status(opt);
   else if (cmd === "up") {
-    const d = loadDeployment(opt.deployment ?? IDENTITY_DEPLOYMENT);
     const rpc = rpcUrl(opt);
     const name = pos[1] ?? DEFAULT_PROFILE;
+    if (!validName(name)) throw new Error("use a profile name with 1–32 lowercase letters, digits or hyphens");
     const options = withAgentState(opt, name, pos[1] === undefined);
     if (pos[1] === undefined && process.stdin.isTTY && !options["dry-run"]) options.arm = true;
-    code = await up({ name, opt: options, deployment: d, rpc, verify: (agent) => verifyLinks(d.ensName, { ...d, agentWallet: agent.agentWallet, pqPkHash: agent.pqPkHash }, rpc, VERIFIER_HEX) });
+    const original = loadDeployment(IDENTITY_DEPLOYMENT);
+    const saved = readProfile(resolve(options["state-dir"], name)).deployment;
+    const d = await selectDeployment({ opt: options, saved, builtins: [loadDeployment(DEPLOYMENT), original] });
+    code = await up({ name, opt: options, deployment: d, legacyDao: original.dao, rpc,
+      verify: (agent) => verifyLinks(d.ensName, { ...d, agentWallet: agent.agentWallet, pqPkHash: agent.pqPkHash }, rpc, VERIFIER_HEX) });
   }
   else if (cmd === "down") code = await down({ name: pos[1], opt: withAgentState(opt, pos[1]) });
   else if (cmd === "pause") code = await pause(opt);

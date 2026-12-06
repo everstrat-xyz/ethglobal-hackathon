@@ -2,7 +2,7 @@
 
 CLI for running and checking an AgentSeat agent. Install from the root of the Git checkout with Node ≥ 20.19 and npm.
 
-`pause` and `audit-permissions` use the four-guardian Sepolia deployment. `verify` and `up` default to the original Sepolia deployment, which owns ERC-8004 identity `11998` and the ENS name. Use `--deployment` to select a manifest explicitly.
+`up` asks for the DAO address, then saves the selected deployment with the profile. `pause` and `audit-permissions` default to the four-guardian Sepolia deployment, and `verify` defaults to the original Sepolia deployment. Use `--deployment` to supply a manifest explicitly.
 
 ```bash
 npm install --global --install-links .
@@ -23,13 +23,15 @@ everfleet --help
 Brings a fresh ENS identity through provisioning, a Hermes inference check, and the DAO seat's first on-chain PQ attestation.
 
 ```bash
-everfleet up              # enter the .eth name and start setup
+everfleet up              # enter the DAO address and the agent's .eth name
 everfleet up --dry-run    # check availability and preview the steps
 ```
 
 Run `everfleet up` in a terminal from any directory. The first run uses the `homie` profile, creates `~/.everfleet/homie/identity.key` with mode 0600, and prints the funding address. Rerun the same command after funding. Back up the key to keep the agent's ENS and Aleph accounts. The CLI continues to use existing profiles in the current directory's `.everfleet` first. Use `--state-dir` to select a directory explicitly.
 
-With an explicit profile name or a noninteractive shell, pass `--arm` to apply changes. To reuse an agent wallet, pass `--operator-key-file` with a mode-0600 raw hex key or the repository's Foundry JSON key format.
+For a DAO not bundled with Everfleet, enter its deployment manifest path when prompted. The manifest must match the entered address and describe a configured AgentSeat, a DAO-owned ERC-8004 agent ID, and its ENSv2 name. Select the chain's RPC with `--rpc` if it differs from the Sepolia default. The profile keeps a copy of the validated public configuration for reruns and governance.
+
+With an explicit profile name or a noninteractive shell, pass `--arm` to apply changes. For scripts, select the DAO with `--dao <address>` for a bundled deployment or `--deployment <file>` for a custom manifest, and supply `--ens` and `--venice-key-file`. To reuse an agent wallet, pass `--operator-key-file` with a mode-0600 raw hex key or the repository's Foundry JSON key format.
 
 - **Ethereum Mainnet** needs USDC for the ENSv2 one-year registration and ETH for gas. The CLI quotes the registration fee live and caps the purchase at 9 USDC by default. Use `--ens-max-usdc` to change the cap. The wallet owns the name and sets its Ethereum address record.
 - **Aleph Cloud** needs credits on the same wallet. The CLI checks the balance and hourly price. Use `--host user@host` to use an existing server.
@@ -82,7 +84,7 @@ An earlier Hermes run with this config and persona answered through Venice and r
 ### Running it for real
 
 - Install the Aleph Cloud CLI and use OpenSSH ≥ 9.9 for ML-KEM. The host also needs Bash, `tar`, and `base64` to bootstrap the VM, plus Foundry's `cast` and `jq` for DAO transactions. [Aleph CLI installation](https://docs.aleph.cloud/devhub/sdks-and-tools/aleph-cli/)
-- Pass `--guardian-key-file` to have a Multisig member submit the grant proposal, or follow the instructions printed at exit 3. Once guardians execute the proposal, rerun `up` to finish the relay update and attestation.
+- Pass `--guardian-key-file` to have a Multisig member submit the grant proposal, or follow the instructions printed at exit 3. For standalone governance commands, set `DEPLOYMENT_FILE` to the profile's `state.json` or the matching deployment manifest, and set `RPC` when needed. Once guardians execute the proposal, rerun `up` to finish the relay update and attestation.
 - Run `everfleet down <name>` to erase a VM and end its billing. Use the same key-file flag if you supplied one to `up`. The Ethereum ENS name and wallet can be reused for a replacement VM.
 
 ## Layout

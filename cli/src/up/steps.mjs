@@ -77,6 +77,9 @@ export const steps = [
 
       const owner = decodeAddress(await rd(ctx, d.identityRegistry, "ownerOf(uint256)", BigInt(d.agentId)));
       check("8004 identity owned by DAO", sameAddr(owner, d.dao), `agentId ${d.agentId} owner ${owner}`);
+      const seatDao = decodeAddress(await rd(ctx, d.agentSeat, "dao()"));
+      check("AgentSeat belongs to DAO", sameAddr(seatDao, d.dao), `seat ${d.agentSeat}, DAO ${seatDao}`);
+      if (fails.length) throw new Error(`preflight failed: ${fails.join(", ")}`);
       const plan = await planEns(ctx);
       const path = opt["operator-key-file"] ?? join(ctx.dir, "identity.key");
       const existing = opt["operator-key-file"] !== undefined || existsSync(path);
@@ -85,7 +88,6 @@ export const steps = [
       if (ctx.state.vmId && !ctx.state.operatorWallet && !opt["operator-key-file"]) {
         throw new Error("this is a legacy Aleph instance; supply its original --operator-key-file or use a new local agent name");
       }
-      if (fails.length) throw new Error(`preflight failed: ${fails.join(", ")}`);
       if (!existing && !ctx.arm) {
         ctx.log(`    would create the permanent wallet for ${plan.name} at ${path} and register the name`);
         return;
@@ -109,6 +111,7 @@ export const steps = [
       }
       ctx.log(`    identity wallet ${ctx.operatorEns} — ${ctx.operator}, key file ${path}`);
       if (ctx.arm) {
+        ctx.state.deployment = d;
         ctx.state.operatorWallet = ctx.operator;
         ctx.state.operatorEns = ctx.operatorEns;
         ctx.save();
@@ -120,7 +123,8 @@ export const steps = [
       ctx.fundWei = attestReserve > ctx.floatWei ? attestReserve : ctx.floatWei;
       const need = (agentBalance < ctx.fundWei ? ctx.fundWei - agentBalance : 0n) + ethToWei("0.005");
       const waiting = [];
-      if (bal < need) waiting.push(`add at least ${fmtEth(need - bal)} Sepolia ETH for gas and the VM wallet's float`);
+      const chain = d.chainId === 11155111 ? "Sepolia" : `chain ${d.chainId}`;
+      if (bal < need) waiting.push(`add at least ${fmtEth(need - bal)} ETH on ${chain} for gas and the VM wallet's float`);
       if (!opt.host && !hasVm(ctx) && !ctx.state.vmId) {
         const price = JSON.parse(ok(alephRead(ctx, ["instance", "price", "--size", opt.size ?? "1vcpu-2gb", "--json"]), "Aleph price").stdout);
         const balance = JSON.parse(ok(alephRead(ctx, ["account", "balance", ctx.operator, "--json"]), "Aleph credit balance").stdout);
@@ -283,21 +287,22 @@ mv "$tmp" /run/keyd/venice`, { input: key }), "install Venice key");
     id: "governance", title: "envelope grant proposal (humanSPP): wallet, seat, keys, ENS records", needsAgent: true,
     async done(ctx) { return (await seatBound(ctx)) ? "seat is bound to the VM's keys" : false; },
     async run(ctx) {
-      if (ctx.state.proposal) return pending(`proposal ${JSON.stringify(ctx.state.proposal)} was created: 2 of 3 guardians approve the Multisig sub-proposal (cli/ops/governance.sh approve-sub), then advance after the timelock. Rerun \`everfleet up\` after it executes.`);
+      const gov = `DEPLOYMENT_FILE=${ctx.shellQuote(ctx.statePath)} bash ${ctx.shellQuote(GOVERNANCE)}`;
+      if (ctx.state.proposal) return pending(`proposal ${JSON.stringify(ctx.state.proposal)} was created for DAO ${ctx.d.dao}. Have its guardians approve with ${gov} approve-sub ${ctx.state.proposal.humanSppId}, then advance after the timelock. Rerun \`everfleet up\` after it executes.`);
       const a = ctx.state.agent;
       const consent = join(ctx.dir, "consent.sh");
       // The wallet's EIP-712 consent is signed inside the VM; only the typed-data file crosses the wire.
       writeFileSync(consent, `#!/usr/bin/env bash\nexec ssh ${ctx.spawnArgsForShell()} ${JSON.stringify(target(ctx))} 'KEYD_DIR=/run/keyd keyd consent /dev/stdin' < "$1"\n`, { mode: 0o700 });
       chmodSync(consent, 0o700);
-      if (!ctx.opt["guardian-key-file"]) return pending(`creating the grant proposal needs a guardian (a Multisig member). Rerun with --guardian-key-file, or have a guardian run cli/ops/governance.sh identity with NEW_SEAT=${ctx.d.agentSeat} AGENT_ADDRESS=${a.agentWallet} AGENT_PQ_PK=<state.json agent.pqPk> AGENT_CONSENT_CMD=${consent}.`);
-      const env = { ...process.env, RPC: ctx.rpc, NEW_SEAT: ctx.d.agentSeat, AGENT_ADDRESS: a.agentWallet, AGENT_PQ_PK: a.pqPk, AGENT_CONSENT_CMD: consent, DEPLOYER_KEY_FILE: ctx.opt["guardian-key-file"], ENS_NAME: ctx.d.ensName };
+      if (!ctx.opt["guardian-key-file"]) return pending(`creating the grant proposal needs a guardian of DAO ${ctx.d.dao}. Rerun with --guardian-key-file, or ask a guardian to run ${gov} identity with AGENT_ADDRESS, AGENT_PQ_PK and AGENT_CONSENT_CMD from this profile (${consent}).`);
+      const env = { ...process.env, RPC: ctx.rpc, DEPLOYMENT_FILE: ctx.statePath, AGENT_ADDRESS: a.agentWallet, AGENT_PQ_PK: a.pqPk, AGENT_CONSENT_CMD: consent, DEPLOYER_KEY_FILE: ctx.opt["guardian-key-file"] };
       const r = ctx.spawn("bash", [GOVERNANCE, "identity"], { env, timeout: 300000 });
       ctx.log(r.stdout.trim().split("\n").map((l) => `    gov: ${l}`).join("\n"));
       ok(r, "governance.sh identity");
       const h1 = r.stdout.match(/H1 humanSPP id (\d+)/)?.[1], sub = r.stdout.match(/H1 multisig sub-proposal id (\d+)/)?.[1];
       if (!h1) throw new Error("governance.sh did not report a proposal id");
       ctx.state.proposal = { humanSppId: h1, multisigSubId: sub };
-      pending(`proposal created (humanSPP ${h1}, Multisig sub-proposal ${sub}). The wallet signature is only valid in the last 5 min before its deadline, so execute inside that window (see "execute window" above).`);
+      pending(`proposal created (humanSPP ${h1}, Multisig sub-proposal ${sub}). Guardians can run ${gov} approve-sub ${h1}. Then advance and execute during the wallet consent window shown above.`);
     },
   },
   {

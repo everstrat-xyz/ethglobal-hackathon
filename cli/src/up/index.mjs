@@ -3,6 +3,7 @@
 // <state-dir>/<name>/state.json (public data only: host, fingerprints, public keys, proposal ids).
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { client, sameAddr } from "../chain.mjs";
 import { sshArgs, spawn as realSpawn } from "./ssh.mjs";
 import { steps, Pending, ethToWei, fmtEth, alephSign } from "./steps.mjs";
@@ -12,7 +13,12 @@ import { readKey } from "./secrets.mjs";
 const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 export const EXIT = { ok: 0, failed: 1, usage: 2, pending: 3 };
-const validName = (name) => typeof name === "string" && /^[a-z0-9][a-z0-9-]{0,31}$/.test(name);
+export const validName = (name) => typeof name === "string" && /^[a-z0-9][a-z0-9-]{0,31}$/.test(name);
+
+export function readProfile(dir) {
+  const path = join(dir, "state.json");
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+}
 
 async function withLock(dir, run) {
   const lock = join(dir, "run.lock");
@@ -39,9 +45,15 @@ export async function up(options) {
   return withLock(dir, () => runUp(options, dir, arm));
 }
 
-async function runUp({ name, opt, deployment, rpc, log = console.log, spawn = realSpawn, keydLib, verify }, dir, arm) {
+async function runUp({ name, opt, deployment, legacyDao, rpc, log = console.log, spawn = realSpawn, keydLib, verify }, dir, arm) {
   const statePath = join(dir, "state.json");
-  const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : {};
+  const state = readProfile(dir);
+  if (state.deployment && !isDeepStrictEqual(state.deployment, deployment)) {
+    throw new Error(`profile is bound to DAO ${state.deployment.dao} (chain ${state.deployment.chainId}, seat ${state.deployment.agentSeat}); use its saved configuration or a new profile`);
+  }
+  if (!state.deployment && (state.agent || state.proposal) && legacyDao && !sameAddr(legacyDao, deployment.dao)) {
+    throw new Error(`this profile already has an agent or proposal from the original DAO ${legacyDao}; use a new profile for ${deployment.dao}`);
+  }
   const save = () => {
     if (!arm) return;
     writeFileSync(`${statePath}.tmp`, JSON.stringify(state, null, 2) + "\n", { mode: 0o600 });
@@ -49,13 +61,14 @@ async function runUp({ name, opt, deployment, rpc, log = console.log, spawn = re
   };
 
   const ctx = {
-    name, opt, d: deployment, rpc, c: client(rpc), state, dir, spawn, log, arm,
+    name, opt, d: deployment, rpc, c: client(rpc), state, statePath, dir, spawn, log, arm,
     floatWei: ethToWei(opt.float ?? "0.01"),
     ssh: { kex: opt.kex ?? "mlkem768x25519-sha256", identity: join(dir, "id_ed25519"), knownHosts: join(dir, "known_hosts"), port: opt.port },
     fetch: opt.fetch, save, ensRpc: opt["ens-rpc"] ?? process.env.ENS_RPC ?? DEFAULT_ENS_RPC,
     sleep: opt.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
     keydLib: async () => (keydLib ??= await import("../../vm/keyd.mjs")),
   };
+  ctx.shellQuote = shq;
   ctx.spawnArgsForShell = () => sshArgs(ctx.ssh).map(shq).join(" ");
 
   log(`everfleet up ${name}: ${arm ? "ARMED (may register ENS, provision Aleph and configure the VM)" : "dry-run (reads only; pass --arm to execute)"}`);

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline/promises";
+import { promptLine } from "./prompts.mjs";
 import {
   client, decodeAddress, decodeBytesAt, decodeUint, dnsEncode, encodeDynamic, encodeStatic,
   keccak256, namehash, sameAddr, strip, word,
@@ -38,13 +38,6 @@ function normalizeName(input) {
   return name;
 }
 
-async function askName() {
-  if (!process.stdin.isTTY) throw new Error("supply the agent's new .eth name with --ens <name.eth>");
-  const rl = createInterface({ input: process.stdin, output: process.stderr });
-  try { return await rl.question("Agent ENS name (example.eth): "); }
-  finally { rl.close(); }
-}
-
 const usdc = (n) => `${n / 1_000_000n}.${String(n % 1_000_000n).padStart(6, "0")}`;
 
 function priceCap(value) {
@@ -56,7 +49,9 @@ function priceCap(value) {
 export async function planEns(ctx) {
   const ens = client(ctx.ensRpc);
   if (BigInt(await ens.rpc("eth_chainId", [])) !== 1n) throw new Error("--ens-rpc must point to Ethereum Mainnet");
-  const name = normalizeName(ctx.opt.ens ?? ctx.state.operatorEns ?? await askName());
+  const name = normalizeName(ctx.opt.ens ?? ctx.state.operatorEns ?? await promptLine(
+    "Agent ENS name (example.eth): ", "supply the agent's new .eth name with --ens <name.eth>",
+  ));
   if (ctx.state.operatorEns && ctx.state.operatorEns !== name) {
     throw new Error(`state belongs to ${ctx.state.operatorEns}; use a different local agent name for ${name}`);
   }
