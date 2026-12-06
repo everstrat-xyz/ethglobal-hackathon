@@ -24,7 +24,7 @@ skills/dao-liquidity-planner/
   references/…schema.json   ProposalIntent v1
   scripts/compile.mjs       intent → actions + execute calldata (byte-identical to solc)
   scripts/validate.mjs      V1–V6, E_* codes, eth_call against the real condition
-  test/                     20 tests
+  test/                     21 tests
 scripts/sync-upstream.sh    re-fetch the pin, fail on drift
 dao.example.json            the config the skill reads
 ```
