@@ -8,7 +8,11 @@ import {
   keccak256,
   stringToHex,
 } from "viem";
-import { deployment, governanceActionAbi } from "./contracts";
+import {
+  deployment,
+  type GovernanceDeployment,
+  governanceActionAbi,
+} from "./contracts";
 
 export type ProposalKind = "multisig" | "human" | "agent";
 export const kindLabels: Record<ProposalKind, string> = {
@@ -19,6 +23,7 @@ export const kindLabels: Record<ProposalKind, string> = {
 
 export type ProposalRef = {
   kind: ProposalKind;
+  deployment: GovernanceDeployment;
   id: bigint;
   address: Address;
   metadata: Hex;
@@ -63,14 +68,21 @@ export function proposalKey({ address, id }: ProposalRef) {
 }
 
 export function proposalTitle({ metadata, kind }: ProposalRef) {
+  const text = hexToString(metadata).trim();
   try {
-    const text = hexToString(metadata).trim();
     const title: unknown = JSON.parse(text)?.title;
     if (typeof title === "string" && title.trim()) {
       return title.trim().slice(0, 120);
     }
   } catch {
-    // Aragon also allows off-chain metadata URIs and arbitrary bytes.
+    // Aragon accepts plain text, off-chain metadata URIs and arbitrary bytes.
+    if (
+      text &&
+      !/^[a-z][a-z\d+.-]*:\/\//i.test(text) &&
+      !/[\p{C}\uFFFD]/u.test(text)
+    ) {
+      return text.slice(0, 120);
+    }
   }
   return kindLabels[kind];
 }
@@ -100,35 +112,38 @@ const permissions = Object.fromEntries(
   ),
 );
 
-function addressLabel(address: Address) {
+function addressLabel(address: Address, source: GovernanceDeployment) {
   return (
-    Object.entries(deployment).find(
+    Object.entries(source).find(
       ([, value]) =>
         typeof value === "string" && isAddressEqual(value, address),
     )?.[0] ?? shorten(address)
   );
 }
 
-export function describeAction(action: ProposalAction) {
+export function describeAction(
+  action: ProposalAction,
+  source: GovernanceDeployment = deployment,
+) {
   const call = decodeAction(action);
   switch (call?.functionName) {
     case "grant":
     case "revoke": {
-      if (!isAddressEqual(action.to, deployment.dao)) break;
+      if (!isAddressEqual(action.to, source.dao)) break;
       const [where, who, permission] = call.args;
       const label = permissions[permission] ?? shorten(permission);
       const grant = call.functionName === "grant";
-      return `${grant ? "Grant" : "Revoke"} ${label} ${grant ? "to" : "from"} ${addressLabel(who)} on ${addressLabel(where)}`;
+      return `${grant ? "Grant" : "Revoke"} ${label} ${grant ? "to" : "from"} ${addressLabel(who, source)} on ${addressLabel(where, source)}`;
     }
     case "updateStages": {
-      if (!isAddressEqual(action.to, deployment.humanSpp)) break;
+      if (!isAddressEqual(action.to, source.humanSpp)) break;
       const [stage] = call.args;
       const voting = stage[0] ? duration(stage[0].voteDuration) : "—";
       const lock = stage[1] ? duration(stage[1].minAdvance) : "—";
       return `Update human SPP stages (${voting} voting, ${lock} timelock)`;
     }
     case "setAgentWallet":
-      if (isAddressEqual(action.to, deployment.identityRegistry)) {
+      if (isAddressEqual(action.to, source.identityRegistry)) {
         return `Bind ERC-8004 agent ${call.args[0]} to ${shorten(call.args[1])}`;
       }
       break;
@@ -137,13 +152,13 @@ export function describeAction(action: ProposalAction) {
     case "setEnsNode":
       return `Set ENS node ${shorten(call.args[0])}`;
     case "mint":
-      return `Mint liquidity position for ${addressLabel(call.args[0].recipient)}`;
+      return `Mint liquidity position for ${addressLabel(call.args[0].recipient, source)}`;
     case "approve":
-      return `Approve ${addressLabel(call.args[0])} to spend ${call.args[1]} base units`;
+      return `Approve ${addressLabel(call.args[0], source)} to spend ${call.args[1]} base units`;
   }
   return action.data === "0x"
-    ? `Transfer to ${addressLabel(action.to)}`
-    : `Call ${action.data.slice(0, 10)} on ${addressLabel(action.to)}`;
+    ? `Transfer to ${addressLabel(action.to, source)}`
+    : `Call ${action.data.slice(0, 10)} on ${addressLabel(action.to, source)}`;
 }
 
 function duration(seconds: bigint) {

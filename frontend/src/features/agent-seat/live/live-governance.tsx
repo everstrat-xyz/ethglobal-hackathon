@@ -24,7 +24,11 @@ import { cn } from "@/lib/utils";
 import { walletConfig } from "../../wallet-connect/wallet-config";
 import { getWalletTransactionErrorMessage } from "../../wallet-connect/walletConnectUtils";
 import { CopyValue, StatusMark } from "../ledger";
-import { deployment, governanceClient } from "./contracts";
+import {
+  deployment,
+  type GovernanceDeployment,
+  governanceClient,
+} from "./contracts";
 import { readGovernance, readProposal } from "./governance";
 import {
   type Command,
@@ -74,9 +78,11 @@ function TransactionLink({ hash, children }: { hash: Hash; children: string }) {
 
 function Actions({
   actions,
+  source,
   detailed = false,
 }: {
   actions: readonly ProposalAction[];
+  source: GovernanceDeployment;
   detailed?: boolean;
 }) {
   return (
@@ -84,7 +90,7 @@ function Actions({
       {actions.map((action, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: The index is the on-chain execution order and identical actions are valid.
         <li key={`${index}:${action.to}:${action.data}`}>
-          {describeAction(action)}
+          {describeAction(action, source)}
           {action.value > 0n ? (
             <span className="ml-1">· {formatEther(action.value)} ETH</span>
           ) : null}
@@ -140,7 +146,10 @@ function ProposalCard({
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium text-muted-foreground">
-            {kindLabels[ref.kind]}
+            {kindLabels[ref.kind]} ·{" "}
+            {ref.deployment.dao === deployment.dao
+              ? "Current DAO"
+              : "Original DAO"}
           </p>
           <h3 className="mt-1 text-xl leading-tight font-semibold wrap-break-word">
             {proposal.title}
@@ -196,7 +205,11 @@ function ProposalCard({
           Proposed actions ({proposal.actions.length})
         </summary>
         <div className="mt-3">
-          <Actions actions={proposal.actions} detailed />
+          <Actions
+            actions={proposal.actions}
+            source={ref.deployment}
+            detailed
+          />
         </div>
       </details>
       <footer className="flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -519,7 +532,11 @@ export function LiveGovernance({ active }: { active: boolean }) {
                 to execute these actions.
               </p>
             ) : null}
-            <Actions actions={intent.proposal.actions} detailed />
+            <Actions
+              actions={intent.proposal.actions}
+              source={intent.proposal.ref.deployment}
+              detailed
+            />
             <DialogFooter>
               <DialogClose asChild>
                 <Button type="button" variant="outline">

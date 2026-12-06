@@ -13,6 +13,21 @@ export const deployment = {
   identityRegistry: "0x8004A818BFB912233c491871b3d84c89A494BD9e",
 } as const;
 
+export const originalDeployment = {
+  chainId: deployment.chainId,
+  daoCreatedBlock: 12281386,
+  dao: "0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E",
+  multisig: "0x74aB64373CEc06C74Ff7b7c0613F97d147a5551E",
+  humanSpp: "0x0012d4db1a774accfebed040d87f7dc82fa8a373",
+  agentSpp: "0x82A9dA2412b110F021bd0d9f03d315Ecb0A594FF",
+  guardianRelay: "0x27eCA5d2c7a4436cf7A88A995702167fc06499aA",
+  identityRegistry: deployment.identityRegistry,
+} as const;
+
+export type GovernanceDeployment =
+  | typeof deployment
+  | typeof originalDeployment;
+
 export const rpcUrl =
   process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL ||
   "https://ethereum-sepolia-rpc.publicnode.com";

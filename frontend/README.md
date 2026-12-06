@@ -1,6 +1,6 @@
 # Everhomie demo (AgentSeat flow)
 
-The **DAO governance** tab uses the current [Sepolia deployment](../deployments/sepolia.json). It shows the approval threshold and guardian count from the Multisig, including when there are no proposals. Use **Connect Wallet** in the header to choose an installed Ethereum wallet or pair a mobile wallet with WalletConnect. The **Wrong network** button switches the active wallet to Sepolia. The governance tab identifies connected guardian wallets, and Aragon determines who can approve each proposal.
+The **DAO governance** tab shows proposals, approval counts, and proposed actions from both the [current Sepolia deployment](../deployments/sepolia.json) and the [original DAO](../deployments/sepolia-original.json). Anyone can open the tab and review proposals without connecting a wallet. Use **Connect Wallet** to sign eligible actions. The **Wrong network** button switches the active wallet to Sepolia. Aragon checks each action against the DAO that created the proposal.
 
 WalletConnect uses Everstrat's public project ID by default. To use a different Reown project, set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` at build time and add the deployment's origin to that project's allowlist.
 

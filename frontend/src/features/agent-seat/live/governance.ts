@@ -3,6 +3,7 @@ import {
   deployment,
   governanceClient,
   multisigAbi,
+  originalDeployment,
   proposalCreated,
   relayAbi,
   sppAbi,
@@ -11,18 +12,27 @@ import {
   type Command,
   executionWindow,
   type LiveProposal,
+  type ProposalKind,
   type ProposalRef,
   proposalKey,
   proposalTitle,
   type Vote,
 } from "./proposal";
 
-const firstBlock = BigInt(deployment.daoCreatedBlock);
-const logSources = [
-  deployment.multisig,
-  deployment.humanSpp,
-  deployment.agentSpp,
-];
+const firstBlock = BigInt(originalDeployment.daoCreatedBlock);
+const proposalSources = [deployment, originalDeployment].flatMap(
+  (source) =>
+    [
+      { address: source.multisig, kind: "multisig", deployment: source },
+      { address: source.humanSpp, kind: "human", deployment: source },
+      { address: source.agentSpp, kind: "agent", deployment: source },
+    ] satisfies {
+      address: Address;
+      kind: ProposalKind;
+      deployment: typeof source;
+    }[],
+);
+const logSources = proposalSources.map(({ address }) => address);
 const reorgWindow = 12n;
 const maxLogRange = 2_000n;
 let history: { block: bigint; entries: { block: bigint; ref: ProposalRef }[] } =
@@ -48,18 +58,21 @@ async function discoverProposals(block: bigint) {
     });
     for (const log of logs) {
       const { proposalId: id, creator, metadata } = log.args;
-      const kind = isAddressEqual(log.address, deployment.humanSpp)
-        ? "human"
-        : isAddressEqual(log.address, deployment.agentSpp)
-          ? "agent"
-          : "multisig";
-      if (kind === "multisig" && isAddressEqual(creator, deployment.humanSpp)) {
+      const source = proposalSources.find(({ address }) =>
+        isAddressEqual(log.address, address),
+      );
+      if (
+        !source ||
+        (source.kind === "multisig" &&
+          isAddressEqual(creator, source.deployment.humanSpp))
+      ) {
         continue;
       }
       entries.push({
         block: log.blockNumber,
         ref: {
-          kind,
+          kind: source.kind,
+          deployment: source.deployment,
           id,
           address: log.address,
           metadata,
@@ -75,12 +88,13 @@ async function discoverProposals(block: bigint) {
 }
 
 async function readVote(
+  address: Address,
   id: bigint,
   account: Address | undefined,
   blockNumber: bigint,
 ) {
   const contract = {
-    address: deployment.multisig,
+    address,
     abi: multisigAbi,
     blockNumber,
   } as const;
@@ -118,11 +132,15 @@ async function readVote(
   return { vote, executed, actions };
 }
 
-function approveCommand(id: bigint, tryExecution: boolean): Command {
+function approveCommand(
+  address: Address,
+  id: bigint,
+  tryExecution: boolean,
+): Command {
   return {
     name: "approve",
     label: tryExecution ? "Approve and try to execute" : "Approve",
-    address: deployment.multisig,
+    address,
     data: encodeFunctionData({
       abi: multisigAbi,
       functionName: "approve",
@@ -138,6 +156,7 @@ async function readDirect(
   now: bigint,
 ): Promise<LiveProposal> {
   const { vote, executed, actions } = await readVote(
+    ref.address,
     ref.id,
     account,
     blockNumber,
@@ -146,19 +165,19 @@ async function readDirect(
     !executed &&
     vote.approvals >= vote.required &&
     (await governanceClient.readContract({
-      address: deployment.multisig,
+      address: ref.address,
       abi: multisigAbi,
       blockNumber,
       functionName: "canExecute",
       args: [ref.id],
     }));
   const commands: Command[] = [];
-  if (vote.canApprove) commands.push(approveCommand(ref.id, true));
+  if (vote.canApprove) commands.push(approveCommand(ref.address, ref.id, true));
   if (canExecute && account)
     commands.push({
       name: "execute",
       label: "Execute",
-      address: deployment.multisig,
+      address: ref.address,
       data: encodeFunctionData({
         abi: multisigAbi,
         functionName: "execute",
@@ -191,6 +210,7 @@ async function readStaged(
   blockNumber: bigint,
   now: bigint,
 ): Promise<LiveProposal> {
+  const { multisig, guardianRelay } = ref.deployment;
   const contract = { address: ref.address, abi: sppAbi, blockNumber } as const;
   const args = [ref.id] as const;
   const human = ref.kind === "human";
@@ -221,12 +241,12 @@ async function readStaged(
         ? governanceClient.readContract({
             ...contract,
             functionName: "getBodyProposalId",
-            args: [ref.id, 0, deployment.multisig],
+            args: [ref.id, 0, multisig],
           })
         : undefined,
       !human && account
         ? governanceClient.readContract({
-            address: deployment.multisig,
+            address: multisig,
             abi: multisigAbi,
             blockNumber,
             functionName: "isMember",
@@ -236,7 +256,7 @@ async function readStaged(
       human
         ? false
         : governanceClient.readContract({
-            address: deployment.guardianRelay,
+            address: guardianRelay,
             abi: relayAbi,
             blockNumber,
             functionName: "paused",
@@ -255,7 +275,9 @@ async function readStaged(
           functionName: "getProposalTally",
           args: [ref.id, proposal.currentStage],
         }),
-    subId !== undefined ? readVote(subId, account, blockNumber) : undefined,
+    subId !== undefined
+      ? readVote(multisig, subId, account, blockNumber)
+      : undefined,
   ]);
   const stage = stages[proposal.currentStage];
   if (!stage) throw new Error("The proposal stage is unavailable on Sepolia.");
@@ -294,7 +316,7 @@ async function readStaged(
     tone = "halted";
   } else if (human) {
     if (!finalStage && vote?.canApprove)
-      commands.push(approveCommand(vote.id, false));
+      commands.push(approveCommand(multisig, vote.id, false));
     if (canAdvance && (!finalStage || inWindow)) {
       status = finalStage ? "Ready to execute" : "Ready for timelock";
       tone = "ready";
@@ -326,7 +348,7 @@ async function readStaged(
       commands.push({
         name: "veto",
         label: "Veto",
-        address: deployment.guardianRelay,
+        address: guardianRelay,
         data: encodeFunctionData({ abi: relayAbi, functionName: "veto", args }),
       });
     if (
@@ -408,7 +430,7 @@ export async function readGovernance(account?: Address) {
       : false,
   ]);
   const proposals = await Promise.all(
-    refs.slice(0, 25).map((ref) => readProposal(ref, account, block)),
+    refs.map((ref) => readProposal(ref, account, block)),
   );
   return {
     proposals,
