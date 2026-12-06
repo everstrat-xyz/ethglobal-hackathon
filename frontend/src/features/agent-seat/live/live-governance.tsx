@@ -1,19 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  createWalletClient,
-  custom,
-  formatEther,
-  type Hash,
-  isAddressEqual,
-} from "viem";
+import { formatEther, type Hash, isAddressEqual } from "viem";
+import { sendTransaction } from "viem/actions";
 import { sepolia } from "viem/chains";
+import { useConnection } from "wagmi";
+import { getConnection, getConnectorClient } from "wagmi/actions";
 import {
   ANALYTICS_PANEL_CLASS,
   ANALYTICS_SECTION_CLASS,
 } from "@/components/ui/analytics-layout";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,6 +21,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { walletConfig } from "../../wallet-connect/wallet-config";
+import { getWalletTransactionErrorMessage } from "../../wallet-connect/walletConnectUtils";
 import { CopyValue, StatusMark } from "../ledger";
 import { deployment, governanceClient } from "./contracts";
 import { readGovernance, readProposal } from "./governance";
@@ -37,7 +35,6 @@ import {
   proposalKey,
   shorten,
 } from "./proposal";
-import { readWallet, useWallet, walletError } from "./wallet";
 
 const explorer = sepolia.blockExplorers.default.url;
 const linkStyle =
@@ -254,10 +251,8 @@ function sameActions(
 }
 
 export function LiveGovernance({ active }: { active: boolean }) {
-  const wallet = useWallet();
-  const connection = wallet.connection;
-  const account = connection?.account;
-  const correctNetwork = connection?.chainId === deployment.chainId;
+  const { address: account, chainId, connector, isConnected } = useConnection();
+  const correctNetwork = chainId === deployment.chainId;
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [readError, setReadError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -270,6 +265,7 @@ export function LiveGovernance({ active }: { active: boolean }) {
     transaction?.phase === "wallet" || transaction?.phase === "pending";
   const currentAccount = !!snapshot && snapshot.account === account;
   const canSend =
+    isConnected &&
     !!account &&
     correctNetwork &&
     currentAccount &&
@@ -304,7 +300,7 @@ export function LiveGovernance({ active }: { active: boolean }) {
   }, [account, active, refresh]);
 
   async function send() {
-    if (!intent || !connection || !account || !canSend || sending.current)
+    if (!intent || !connector || !account || !canSend || sending.current)
       return;
     sending.current = true;
     setIntent(undefined);
@@ -333,17 +329,24 @@ export function LiveGovernance({ active }: { active: boolean }) {
         data: command.data,
       } as const;
       await governanceClient.call(request);
-      const latest = await readWallet(connection.wallet);
-      if (latest.chainId !== sepolia.id || latest.account !== account) {
+      const latest = getConnection(walletConfig);
+      if (
+        !latest.isConnected ||
+        latest.chainId !== sepolia.id ||
+        latest.connector?.uid !== connector.uid ||
+        !latest.address ||
+        !isAddressEqual(latest.address, account)
+      ) {
         throw new Error(
           "Your wallet account or network changed. Review the proposal again.",
         );
       }
-      const signer = createWalletClient({
-        chain: sepolia,
-        transport: custom(connection.wallet.provider),
+      const signer = await getConnectorClient(walletConfig, {
+        connector,
+        account,
+        chainId: sepolia.id,
       });
-      hash = await signer.sendTransaction({ ...request, chain: sepolia });
+      hash = await sendTransaction(signer, { ...request, chain: sepolia });
       setTransaction({
         phase: "pending",
         message: "Waiting for Sepolia confirmation…",
@@ -371,7 +374,11 @@ export function LiveGovernance({ active }: { active: boolean }) {
         hash,
       });
     } catch (error) {
-      setTransaction({ phase: "error", message: walletError(error), hash });
+      setTransaction({
+        phase: "error",
+        message: getWalletTransactionErrorMessage(error),
+        hash,
+      });
     } finally {
       setRefresh((value) => value + 1);
       sending.current = false;
@@ -406,65 +413,18 @@ export function LiveGovernance({ active }: { active: boolean }) {
             </span>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {account ? (
-            <>
-              <Badge variant="outline" title={account}>
-                {shorten(account)}
-              </Badge>
-              {!correctNetwork ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={wallet.busy || busy}
-                  onClick={wallet.switchNetwork}
-                >
-                  Switch to Sepolia
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={wallet.busy || busy}
-                onClick={wallet.disconnect}
-              >
-                Disconnect
-              </Button>
-            </>
-          ) : wallet.wallets.length ? (
-            wallet.wallets.map((option) => (
-              <Button
-                key={option.id}
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={wallet.busy || busy}
-                onClick={() => wallet.connect(option)}
-              >
-                {wallet.wallets.length === 1
-                  ? "Connect wallet"
-                  : `Connect ${option.name}`}
-              </Button>
-            ))
-          ) : (
-            <span className="text-sm text-muted-foreground">
-              Open in a browser with an Ethereum wallet to vote.
-            </span>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setRefresh((value) => value + 1)}
-          >
-            Refresh
-          </Button>
-        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => setRefresh((value) => value + 1)}
+        >
+          Refresh
+        </Button>
       </div>
-      {wallet.error || readError ? (
+      {readError ? (
         <p role="alert" className="px-1 text-sm text-error-ink">
-          {wallet.error || readError}
+          {readError}
         </p>
       ) : null}
       {transaction ? (

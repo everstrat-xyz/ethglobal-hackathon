@@ -1,6 +1,8 @@
 # Everhomie demo (AgentSeat flow)
 
-The **DAO governance** tab loads proposals from the Everhomie deployment on Sepolia. Connect a browser Ethereum wallet to take an action. Aragon determines who can approve each proposal.
+The **DAO governance** tab loads proposals from the Everhomie deployment on Sepolia. Use **Connect Wallet** in the header to choose an installed Ethereum wallet or pair a mobile wallet with WalletConnect. The **Wrong network** button switches the active wallet to Sepolia. Aragon determines who can approve each proposal.
+
+WalletConnect uses Everstrat's public project ID by default. To use a different Reown project, set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` at build time and add the deployment's origin to that project's allowlist.
 
 Review the proposed actions before confirming in your wallet. Direct multisig approvals may also execute the proposal. Human SPP proposals show the approvals, timelock and any ERC-8004 execution window. Agent proposals support guardian veto and execution when ready.
 

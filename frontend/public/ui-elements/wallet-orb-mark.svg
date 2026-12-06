@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<title>Connected wallet</title>
+<g stroke="black" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+  <path d="m13 27 20-20 13 13M20 25l11-11c2 2 4 2 6 0l7 8"/>
+  <path d="m15 27 35-10 3 10M29 27l15-4c.7 2 2.2 3 4 2.5l.5 1.5"/>
+  <rect x="7" y="27" width="50" height="30" rx="5"/>
+  <path d="M7 36h8l6-3h7M7 42h13M7 49h8l6 3h7"/>
+  <circle cx="31" cy="33" r="3"/>
+  <circle cx="23" cy="42" r="3"/>
+  <circle cx="31" cy="52" r="3"/>
+  <path d="M57 37H44v11h13"/>
+</g>
+<circle cx="50" cy="42.5" r="1.8" fill="black"/>
+</svg>

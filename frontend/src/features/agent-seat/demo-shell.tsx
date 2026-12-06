@@ -7,6 +7,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { ANALYTICS_CONTAINER_CLASS } from "@/components/ui/analytics-layout";
 import { EverstratLogo } from "@/components/ui/everstrat-logo";
 import { cn } from "@/lib/utils";
+import { ConnectWalletButton } from "../wallet-connect/connect-wallet-button";
+import { WalletProviders } from "../wallet-connect/wallet-providers";
 
 function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
@@ -31,43 +33,49 @@ function ThemeToggle() {
 
 export function DemoShell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-page text-foreground">
-      <header className="w-full bg-page">
-        <div
-          className={cn(
-            ANALYTICS_CONTAINER_CLASS,
-            "grid min-h-[69px] grid-cols-[auto_1fr_auto] items-center gap-x-2 py-4 sm:grid-cols-[1fr_auto_1fr] sm:gap-x-5",
-          )}
-        >
-          <EverstratLogo />
-          <nav aria-label="Primary navigation" className="justify-self-center">
-            <a
-              href="#agent-seat"
-              aria-current="page"
-              className="block rounded-full bg-brand px-3 py-2.5 text-sm leading-none font-medium whitespace-nowrap text-brand-foreground sm:px-4 sm:py-3 sm:text-base"
+    <WalletProviders>
+      <div className="flex min-h-dvh flex-col bg-page text-foreground">
+        <header className="w-full bg-page">
+          <div
+            className={cn(
+              ANALYTICS_CONTAINER_CLASS,
+              "flex min-h-[69px] items-center justify-between gap-2 py-4 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-5",
+            )}
+          >
+            <EverstratLogo />
+            <nav
+              aria-label="Primary navigation"
+              className="hidden justify-self-center sm:block"
             >
-              Agent Seat
-            </a>
-          </nav>
-          <div className="justify-self-end">
-            <ThemeToggle />
+              <a
+                href="#agent-seat"
+                aria-current="page"
+                className="block rounded-full bg-brand px-3 py-2.5 text-sm leading-none font-medium whitespace-nowrap text-brand-foreground sm:px-4 sm:py-3 sm:text-base"
+              >
+                Agent Seat
+              </a>
+            </nav>
+            <div className="flex shrink-0 items-center gap-1.5 justify-self-end sm:gap-2">
+              <ThemeToggle />
+              <ConnectWalletButton />
+            </div>
           </div>
-        </div>
-      </header>
-      <main id="agent-seat" className="flex-1">
-        {children}
-      </main>
-      <footer className="border-t border-border bg-page">
-        <div
-          className={cn(
-            ANALYTICS_CONTAINER_CLASS,
-            "flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-5 text-xs text-muted-foreground",
-          )}
-        >
-          <span>© Everstrat</span>
-          <span>Agent Seat · Sepolia</span>
-        </div>
-      </footer>
-    </div>
+        </header>
+        <main id="agent-seat" className="flex-1">
+          {children}
+        </main>
+        <footer className="border-t border-border bg-page">
+          <div
+            className={cn(
+              ANALYTICS_CONTAINER_CLASS,
+              "flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-5 text-xs text-muted-foreground",
+            )}
+          >
+            <span>© Everstrat</span>
+            <span>Agent Seat · Sepolia</span>
+          </div>
+        </footer>
+      </div>
+    </WalletProviders>
   );
 }
