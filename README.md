@@ -17,11 +17,11 @@ It ships as four parts that work together:
 | [`skill/`](skill) | **Skills library** | An agent skill (`dao-liquidity-planner`, built on Uniswap's `liquidity-planner`) that turns "put 0.05 WETH into a WETH/USDC range around the current price" into a strict, schema-checked intent, compiles it to DAO proposal calldata, and validates it against the live on-chain limits before anything is signed. The agent shows humans a diff of numbers read from chain, never a raw calldata blob. |
 | [`cli/`](cli) | **CLI tool** (`everfleet`) | Stands an agent up (`up`: funded wallet, VM, keys, identity, DAO proposal, first attestation), and lets anyone check it (`verify`, `audit-permissions`) or stop it (`pause`). |
 | [`contracts/`](contracts) | **On-chain rules** | The agent's DAO seat, the execution envelope, the guardian veto and pause, and the post-quantum signature check. |
-| [`frontend/`](frontend) | **Web app** | Live Sepolia proposals and wallet actions, alongside the interactive Agent Seat simulations. |
+| [`frontend/`](frontend) | **Web app** | Live Sepolia proposals and wallet actions. |
 
 **What a DAO gets:** an agent that can propose liquidity moves around the clock, and a hard limit on the damage it can do. The limits (allowed pools, recipient, range width, price sanity, spend budget) are enforced on-chain at execution, and only the DAO's human pipeline can change them.
 
-The planner supports opening positions and managing strategy entries. Rebalances, fee collection and position closes remain simulation scenarios. The live agent starts after the governance proposals below execute.
+The planner supports opening positions and managing strategy entries. It does not compile rebalances, fee collection or position closes yet. The live agent starts after the governance proposals below execute.
 
 ## Built on Everstrat
 
@@ -122,7 +122,7 @@ Hermes answered through Venice locally and validated an intent against the live 
 | [`contracts/`](contracts) | Solidity (Foundry): `AgentSeat`, `EnvelopeCondition`, `ExecMeter`, `GuardianRelay`, the Aragon plugin setup, deploy script, tests. [README](contracts/README.md) |
 | [`cli/`](cli) | `everfleet`: `verify`, `audit-permissions`, `status`, `up`, `pause`. Plus `keyd` (in-VM keys) and the governance and ENS runbooks. [README](cli/README.md) |
 | [`skill/`](skill) | The `dao-liquidity-planner` agent skill: intent schema, compiler, validator. Vendors Uniswap's skills at a pinned commit. [README](skill/README.md) |
-| [`frontend/`](frontend) | Live Sepolia governance, wallet approvals, veto and execution. Also includes the agent and governance simulators. [README](frontend/README.md) |
+| [`frontend/`](frontend) | Live Sepolia governance, wallet approvals, veto and execution. [README](frontend/README.md) |
 | [`deployments/`](deployments) | Deployed addresses, read by the CLI. |
 | [`docs/`](docs) | Design, submission pack, evidence, reference material. [Index](docs/README.md) |
 
