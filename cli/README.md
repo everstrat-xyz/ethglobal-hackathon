@@ -20,7 +20,7 @@ everfleet --help
 
 ## `everfleet up`
 
-Brings a fresh ENS identity through provisioning, a Hermes inference check, and the DAO seat's first on-chain PQ attestation.
+Brings a fresh ENS identity through provisioning, a Hermes inference check, and the DAO seat's first on-chain PQ attestation. Once verification passes in a terminal, `everfleet up` opens interactive Hermes chat on the VM. Use `/exit` to return to your shell. Dry-runs and noninteractive invocations leave chat closed.
 
 ```bash
 everfleet up              # enter the DAO address and the agent's .eth name

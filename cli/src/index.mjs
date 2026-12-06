@@ -13,6 +13,7 @@ import { audit } from "./audit.mjs";
 import { verify as verifyLinks } from "./verify.mjs";
 import { up, down, readProfile, validName } from "./up/index.mjs";
 import { selectDeployment } from "./up/deployment.mjs";
+import { openHermesChat } from "./up/ssh.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -22,7 +23,7 @@ const VERIFIER_HEX = resolve(ROOT, "contracts/src/pq/MlDsa44.hex");
 const DEFAULT_PROFILE = "homie";
 const USAGE = `Usage: everfleet <command>
 
-  up                         Fund ENS and Aleph with one ETH transfer and launch a VM
+  up                         Set up the agent and open its Hermes chat when ready
   up [name] --dry-run        Check ENS availability and show the plan
   up [name] --arm            Apply changes (use --mainnet-max-eth to approve a budget in scripts)
   down <name>                Erase the profile's Aleph VM and stop its billing
@@ -132,6 +133,7 @@ try {
     const saved = readProfile(resolve(options["state-dir"], name)).deployment;
     const d = await selectDeployment({ opt: options, saved, builtins: [loadDeployment(DEPLOYMENT), original] });
     code = await up({ name, opt: options, deployment: d, legacyDao: original.dao, rpc,
+      openChat: process.stdin.isTTY && process.stdout.isTTY ? openHermesChat : undefined,
       verify: (agent) => verifyLinks(d.ensName, { ...d, agentWallet: agent.agentWallet, pqPkHash: agent.pqPkHash }, rpc, VERIFIER_HEX) });
   }
   else if (cmd === "down") code = await down({ name: pos[1], opt: withAgentState(opt, pos[1]) });

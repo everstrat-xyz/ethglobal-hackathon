@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, statSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { pickKex, negotiatedKex, remote, sshArgs, KEX_MLKEM, KEX_SNTRUP } from "./ssh.mjs";
+import { openHermesChat, pickKex, negotiatedKex, remote, sshArgs, KEX_MLKEM, KEX_SNTRUP } from "./ssh.mjs";
 import { up, EXIT } from "./index.mjs";
 import { readKey } from "./steps.mjs";
 import { DEFAULT_ENS_RPC } from "./ens.mjs";
@@ -43,6 +43,23 @@ test("remote: returns output and strips debug lines on success", () => {
   assert.equal(r.kex, KEX_MLKEM);
   assert.equal(r.stderr, "real warning");
   assert.equal(negotiatedKex("nothing"), null);
+});
+
+test("Hermes takes over the local terminal using the VM's pinned SSH connection", () => {
+  const host = "root@192.0.2.1";
+  const ssh = { kex: KEX_MLKEM, identity: "/id", knownHosts: "/kh", port: 52431 };
+  const code = openHermesChat(host, ssh, (command, args, options) => {
+    assert.equal(command, "ssh");
+    assert.deepEqual(options, { stdio: "inherit" });
+    assert.equal(args[0], "-t");
+    assert.ok(args.includes("StrictHostKeyChecking=yes"));
+    assert.ok(args.includes(`KexAlgorithms=${KEX_MLKEM}`));
+    assert.ok(args.includes("UserKnownHostsFile=/kh"));
+    assert.ok(args.includes("52431"));
+    assert.deepEqual(args.slice(-2), [host, "hermes-run chat -t skills"]);
+    return { status: 0 };
+  });
+  assert.equal(code, 0);
 });
 
 test("readKey accepts foundry JSON and bare hex, rejects anything else", () => {
@@ -481,7 +498,7 @@ test("full up pays from ETH, waits for Aleph credits, then resumes without repea
   const sponsorFile = join(dir, "sponsor.key");
   writeFileSync(sponsorFile, "0x" + "33".repeat(32), { mode: 0o600 });
   let registered = false, commitmentAt = 0n, approved = 0n, finishedGovernance = false, relayWallet = number(0);
-  let now = 1000n, probes = 0, creates = 0, installedKey, sentFloat = false, verified = false, addressSet = false;
+  let now = 1000n, probes = 0, creates = 0, chats = 0, installedKey, sentFloat = false, verified = false, addressSet = false;
   const payments = [];
   let creditsIndexed = false, guardianReady = false, usdc = 0n;
   const restore = stubRpc({
@@ -629,6 +646,14 @@ test("full up pays from ETH, waits for Aleph credits, then resumes without repea
     },
     sleep: async () => { now += 60n; } },
     deployment: DEPLOY, rpc: "http://stub", log: (l) => logs.push(l), spawn, keydLib,
+    openChat: (host, ssh) => {
+      assert.ok(verified);
+      assert.equal(host, "root@2001:db8::1");
+      assert.equal(ssh.kex, KEX_MLKEM);
+      assert.ok(!existsSync(join(dir, "homie", "run.lock")));
+      chats++;
+      return EXIT.ok;
+    },
     verify: async (actual) => { assert.deepEqual(actual, agent); verified = true; return EXIT.ok; } };
   try {
     assert.equal(await up(options), EXIT.pending, logs.join("\n"));
@@ -647,11 +672,13 @@ test("full up pays from ETH, waits for Aleph credits, then resumes without repea
     guardianReady = true;
     assert.equal(await up(options), EXIT.pending, logs.join("\n"));
     assert.match(logs.join("\n"), /proposal created \(humanSPP 19/);
+    assert.equal(chats, 0);
     finishedGovernance = true;
     assert.equal(await up(options), EXIT.ok, logs.join("\n"));
     assert.equal(probes, 4);
     assert.equal(payments.length, 2);
     assert.equal(creates, 1);
+    assert.equal(chats, 1);
     assert.ok(registered && sentFloat && verified);
     assert.equal(installedKey, fakeKey);
     const state = readFileSync(join(dir, "homie", "state.json"), "utf8");
