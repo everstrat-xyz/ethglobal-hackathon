@@ -1,4 +1,6 @@
-import { readFileSync, statSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 export const VENICE_KEY_PROBE = "https://api.venice.ai/api/v1/api_keys/rate_limits";
 
@@ -58,10 +60,12 @@ export function promptVeniceKey(input = process.stdin, output = process.stderr) 
 }
 
 export async function prepareVenice(ctx) {
-  const path = ctx.opt["venice-key-file"];
-  if (!ctx.arm && path === undefined) return "an armed run prompts for the API key";
+  const supplied = ctx.opt["venice-key-file"];
+  const saved = supplied === undefined ? join(ctx.dir, "venice.key") : undefined;
+  const path = supplied ?? (existsSync(saved) ? saved : undefined);
+  if (!ctx.arm && path === undefined) return "an armed run prompts for the API key once";
 
-  const key = path === undefined ? await promptVeniceKey() : readSecretFile(path, "Venice key");
+  const key = path === undefined ? await (ctx.promptVeniceKey ?? promptVeniceKey)() : readSecretFile(path, "Venice key");
   if (!key || /\s/.test(key)) throw new Error("provide a single Venice API key");
   if (!ctx.arm) return `key available at ${path}`;
 
@@ -76,6 +80,13 @@ export async function prepareVenice(ctx) {
   if (!response.ok) throw new Error(`Venice key check returned HTTP ${response.status}`);
   const body = await response.json().catch(() => null);
   if (body?.data?.accessPermitted !== true) throw new Error("Venice did not report inference access for this key");
+  if (path === undefined) {
+    const temporary = `${saved}.${randomUUID()}.tmp`;
+    try {
+      writeFileSync(temporary, key + "\n", { mode: 0o600, flag: "wx" });
+      renameSync(temporary, saved);
+    } finally { rmSync(temporary, { force: true }); }
+  }
   ctx.veniceKey = key;
-  return "user-supplied key accepted";
+  return path === saved && path !== undefined ? "saved key accepted" : "user-supplied key accepted";
 }

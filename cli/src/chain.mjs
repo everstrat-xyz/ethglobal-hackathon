@@ -38,6 +38,14 @@ export const addrWord = (a) => strip(a).toLowerCase().padStart(64, "0");
 export const selector = (sig) => keccak256(sig).slice(0, 10);
 export const sameAddr = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
+export function checksumAddress(address) {
+  const lower = strip(address).toLowerCase();
+  const checksum = strip(keccak256(lower));
+  return "0x" + Array.from(lower, (digit, index) => (
+    parseInt(checksum[index], 16) >= 8 ? digit.toUpperCase() : digit
+  )).join("");
+}
+
 /** Encode a call whose arguments are all static words (address/uint/bytes32 given as hex or bigint). */
 export function encodeStatic(sig, ...args) {
   return selector(sig) + args.map((a) => (typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a) ? addrWord(a) : typeof a === "string" ? strip(a).padStart(64, "0") : word(a))).join("");

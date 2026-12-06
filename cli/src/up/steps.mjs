@@ -10,11 +10,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "n
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import { join, resolve } from "node:path";
-import { keccak256, encodeStatic, selector, decodeAddress, decodeUint, decodeWord, sameAddr, strip, word } from "../chain.mjs";
-import { KEX_MLKEM, pickKex, remote, ok } from "./ssh.mjs";
+import { checksumAddress, keccak256, encodeStatic, selector, decodeAddress, decodeUint, decodeWord, sameAddr, strip, word } from "../chain.mjs";
+import { KEX_MLKEM, pickKex, remote, ok, hostFingerprint, probeSsh } from "./ssh.mjs";
 
-import { prepareVenice, readKey, VENICE_KEY_PROBE } from "./secrets.mjs";
-import { planEns, registerEns } from "./ens.mjs";
+import { readKey, VENICE_KEY_PROBE } from "./secrets.mjs";
+import { planEns } from "./ens.mjs";
+import { formatEth as fmtEth, prepareProviders } from "./funding.mjs";
 export { readKey } from "./secrets.mjs";
 export class Pending extends Error {}
 export const pending = (msg) => { throw new Pending(msg); };
@@ -28,10 +29,44 @@ const ATTEST_EVENT = keccak256("PQAttested(address,bytes32,bytes32)");
 const ATTEST_GAS = 16_000_000n;
 
 const ethToWei = (s) => BigInt(Math.round(Number(s) * 1e9)) * 10n ** 9n;
-const fmtEth = (wei) => (Number(wei) / 1e18).toFixed(4);
 
 const rd = (ctx, to, sig, ...a) => ctx.c.call(to, encodeStatic(sig, ...a));
 const balanceOf = async (ctx, a) => BigInt(await ctx.c.rpc("eth_getBalance", [a, "latest"]));
+
+async function waitForDaoGas(ctx, address, balance) {
+  const { chainId } = ctx.d;
+  const chain = chainId === 11155111 ? "Ethereum Sepolia" : chainId === 1 ? "Ethereum Mainnet" : "DAO network";
+  const network = `${chain} (chain ID ${chainId})`;
+  const currency = chainId === 11155111 ? "test ETH" : chainId === 1 ? "ETH" : "native gas tokens";
+  const recipient = checksumAddress(address);
+  const remaining = () => `${fmtEth(ctx.fundWei - balance)} ${currency}`;
+  if (!ctx.interactive) {
+    pending(`Send at least ${remaining()} to ${recipient} on ${network}. Rerun everfleet up after it arrives.`);
+  }
+  ctx.log(`    VM is ready. Fund its wallet to continue DAO setup.
+    Network    ${network}
+    Recipient  ${recipient}
+    Amount     At least ${remaining()}`);
+  if (chainId === 11155111) ctx.log("    Sepolia faucets at https://ethereum.org/developers/docs/networks/#sepolia");
+  ctx.log("    Waiting for the transfer. Ctrl+C to exit and resume later.");
+  let rpcUnavailable = false;
+  while (balance < ctx.fundWei) {
+    await ctx.sleep(5000);
+    let updated;
+    try { updated = await balanceOf(ctx, address); }
+    catch {
+      if (!rpcUnavailable) ctx.log("    The DAO RPC is temporarily unavailable. Still waiting for the transfer.");
+      rpcUnavailable = true;
+      continue;
+    }
+    rpcUnavailable = false;
+    const changed = updated !== balance;
+    balance = updated;
+    if (changed && balance < ctx.fundWei) ctx.log(`    Still needed on ${network}  ${remaining()}`);
+  }
+  ctx.log(`    VM wallet funded with ${fmtEth(balance)} ${currency}. Continuing DAO setup.`);
+}
+
 /** Child env for `aleph`: the operator key reaches it through the environment, never argv. */
 export function alephSign(spawn, key, args) {
   const secret = Buffer.from(key).toString("hex");
@@ -45,6 +80,17 @@ const alephRead = (ctx, args) => ctx.spawn("aleph", args, { timeout: 20000 });
 const hasVm = (ctx) => !!ctx.state.host;
 const target = (ctx) => ctx.state.host;
 const R = (ctx, cmd, o) => remote(ctx, target(ctx), cmd, o);
+
+function alephSshEndpoints(info, guestPort = 22) {
+  const { ipv6, ipv4 } = info?.networking ?? {};
+  const port = Number(info?.mapped_ports?.[guestPort]);
+  const endpoints = [];
+  if (typeof ipv6 === "string" && isIP(ipv6) === 6) endpoints.push({ host: `root@${ipv6}`, port: guestPort === 22 ? undefined : guestPort });
+  if (typeof ipv4 === "string" && isIP(ipv4) === 4 && Number.isInteger(port) && port > 0 && port <= 65535) {
+    endpoints.push({ host: `root@${ipv4}`, port });
+  }
+  return endpoints;
+}
 
 /** keccak of the on-chain seat's published pk vs what the VM generated: the arm condition. */
 async function seatBound(ctx) {
@@ -92,7 +138,7 @@ export const steps = [
         ctx.log(`    would create the permanent wallet for ${plan.name} at ${path} and register the name`);
         return;
       }
-      const { addressOf, newWalletKey, feeCaps } = await ctx.keydLib();
+      const { addressOf, newWalletKey } = await ctx.keydLib();
       if (!existing) {
         writeFileSync(path, "0x" + Buffer.from(newWalletKey()).toString("hex") + "\n", { mode: 0o600, flag: "wx" });
       }
@@ -116,32 +162,8 @@ export const steps = [
         ctx.state.operatorEns = ctx.operatorEns;
         ctx.save();
       }
-      const bal = await balanceOf(ctx, ctx.operator);
-      const agentBalance = ctx.state.agent ? await balanceOf(ctx, ctx.state.agent.agentWallet) : 0n;
-      const { maxFeePerGas } = await feeCaps(ctx.c.rpc);
-      const attestReserve = ATTEST_GAS * maxFeePerGas;
-      ctx.fundWei = attestReserve > ctx.floatWei ? attestReserve : ctx.floatWei;
-      const need = (agentBalance < ctx.fundWei ? ctx.fundWei - agentBalance : 0n) + ethToWei("0.005");
-      const waiting = [];
-      const chain = d.chainId === 11155111 ? "Sepolia" : `chain ${d.chainId}`;
-      if (bal < need) waiting.push(`add at least ${fmtEth(need - bal)} ETH on ${chain} for gas and the VM wallet's float`);
-      if (!opt.host && !hasVm(ctx) && !ctx.state.vmId) {
-        const price = JSON.parse(ok(alephRead(ctx, ["instance", "price", "--size", opt.size ?? "1vcpu-2gb", "--json"]), "Aleph price").stdout);
-        const balance = JSON.parse(ok(alephRead(ctx, ["account", "balance", ctx.operator, "--json"]), "Aleph credit balance").stdout);
-        if (!Number.isFinite(price.total_credits_per_hour) || !Number.isFinite(balance.credits)) {
-          throw new Error("Aleph CLI did not report instance price and account credit balance");
-        }
-        ctx.log(`    Aleph credits: ${balance.credits} available, ${price.total_credits_per_hour} per hour`);
-        if (balance.credits <= 0) waiting.push("add Aleph Cloud credits to the identity wallet");
-      }
-      if (!ctx.arm) {
-        ctx.log(`    Venice: ${await prepareVenice(ctx)}`);
-      } else {
-        const ensFunding = await registerEns(ctx, plan);
-        if (ensFunding) waiting.push(ensFunding);
-        if (waiting.length === 0) ctx.log(`    Venice: ${await prepareVenice(ctx)}`);
-      }
-      if (waiting.length) pending(`identity wallet ${ctx.operator}: ${waiting.join(". ")}. Rerun the same command once ready.`);
+      const waiting = await prepareProviders(ctx, plan, !opt.host && !hasVm(ctx) && !ctx.state.vmId);
+      if (waiting) pending(waiting);
     },
   },
   {
@@ -163,6 +185,7 @@ export const steps = [
         if (typeof id !== "string" || !/^[0-9a-f]{64}$/i.test(id)) throw new Error("Aleph create returned no instance hash; check the wallet's instance list before retrying");
         if (receipt.sender && !sameAddr(receipt.sender, ctx.operator)) throw new Error(`Aleph returned a different signer for instance ${id}`);
         ctx.state.vmId = id.toLowerCase();
+        delete ctx.state.alephCreditPayment;
         ctx.save?.();
         ctx.log(`    instance ${ctx.state.vmId} created (billing until \`everfleet down ${ctx.name}\`)`);
       }
@@ -171,12 +194,17 @@ export const steps = [
       // The CRN needs a while to boot the VM and report its guest IP.
       for (let i = 0; i < (ctx.opt["vm-wait"] ?? 60); i++) {
         const shown = alephRead(ctx, ["instance", "show", ctx.state.vmId, "--verbose", "--json"]);
-        const net = shown.code === 0 ? JSON.parse(shown.stdout).networking : null;
-        const ip = [net?.ipv6, net?.ipv4].find((address) => typeof address === "string" && isIP(address));
-        if (ip) { ctx.state.host = `root@${ip}`; ctx.log(`    VM address ${ip}`); return; }
+        const info = shown.code === 0 ? JSON.parse(shown.stdout) : null;
+        const [endpoint] = alephSshEndpoints(info, Number(ctx.opt.port ?? 22));
+        if (endpoint) {
+          ctx.state.host = endpoint.host;
+          ctx.state.sshPort = ctx.ssh.port = endpoint.port;
+          ctx.log(`    VM address ${endpoint.host.split("@").at(-1)}${endpoint.port ? ` (SSH port ${endpoint.port})` : ""}`);
+          return;
+        }
         await ctx.sleep(10000);
       }
-      throw new Error(`instance ${ctx.state.vmId} has no guest IP yet; rerun \`everfleet up ${ctx.name}\` to keep waiting`);
+      throw new Error(`instance ${ctx.state.vmId} has no SSH endpoint yet. Rerun \`everfleet up ${ctx.name}\` to keep waiting.`);
     },
   },
   {
@@ -190,20 +218,29 @@ export const steps = [
   {
     id: "ssh", title: "ssh over the pinned hybrid KEX, host key pinned", always: true, needsVm: true,
     async run(ctx) {
-      const host = target(ctx).split("@").pop().replace(/^\[|\]$/g, "");
-      const want = ctx.opt["host-key-fingerprint"] ?? ctx.state.hostKeyFingerprint;
-      if (!existsSync(ctx.ssh.knownHosts)) {
-        const scan = ok(ctx.spawn("ssh-keyscan", ["-T", "15", "-t", "ed25519", ...(ctx.ssh.port ? ["-p", String(ctx.ssh.port)] : []), host]), "ssh-keyscan");
-        if (!scan.stdout.trim()) throw new Error(`no ed25519 host key from ${host}`);
-        writeFileSync(ctx.ssh.knownHosts, scan.stdout, { mode: 0o600 });
+      let endpoint = { host: target(ctx), port: ctx.ssh.port };
+      const saved = existsSync(ctx.ssh.knownHosts);
+      const want = ctx.opt["host-key-fingerprint"] ?? ctx.state.hostKeyFingerprint
+        ?? (saved ? hostFingerprint(ctx, ctx.ssh.knownHosts) : undefined);
+      let result = probeSsh(ctx, endpoint, want, true);
+      if (result.unreachable && ctx.state.vmId && !ctx.opt.host && ctx.opt.port === undefined) {
+        const shown = JSON.parse(ok(
+          alephRead(ctx, ["instance", "show", ctx.state.vmId, "--verbose", "--json"]), "Aleph SSH networking",
+        ).stdout);
+        const alternatives = alephSshEndpoints(shown).filter((other) => other.host !== endpoint.host || other.port !== endpoint.port);
+        for (const other of alternatives) {
+          ctx.log(`    trying Aleph SSH endpoint ${other.host}${other.port ? ` (port ${other.port})` : ""}`);
+          result = probeSsh(ctx, other, want, false);
+          if (!result.unreachable) { endpoint = other; break; }
+        }
       }
-      const fp = ok(ctx.spawn("ssh-keygen", ["-lf", ctx.ssh.knownHosts]), "ssh-keygen -lf").stdout.trim().split(/\s+/)[1];
-      if (want && fp !== want) throw new Error(`host key ${fp} != pinned ${want}`);
-      if (!want) ctx.log(`    host key first seen: ${fp} (trust-on-first-use: no attestation binds it; compare with the VM console)`);
-      ctx.state.hostKeyFingerprint = fp;
-      const r = ok(R(ctx, "true"), "ssh probe");
-      ctx.state.kex = r.kex;
-      ctx.log(`    negotiated ${r.kex}`);
+      if (result.unreachable) throw new Error(`SSH endpoint unreachable (${result.unreachable}). Rerun to retry the same VM.`);
+      if (!want) ctx.log(`    first SSH host fingerprint ${result.fingerprint} (trust on first use)`);
+      ctx.state.host = endpoint.host;
+      ctx.state.sshPort = ctx.ssh.port = endpoint.port;
+      ctx.state.hostKeyFingerprint = result.fingerprint;
+      ctx.state.kex = result.kex;
+      ctx.log(`    negotiated ${result.kex}`);
     },
   },
   {
@@ -271,14 +308,27 @@ mv "$tmp" /run/keyd/venice`, { input: key }), "install Venice key");
   },
   {
     id: "fund", title: "gas float to the agent wallet", needsAgent: true,
-    async done(ctx) { const b = await balanceOf(ctx, ctx.state.agent.agentWallet); return b >= ctx.fundWei ? `${fmtEth(b)} ETH` : false; },
+    async done(ctx) {
+      const { feeCaps } = await ctx.keydLib();
+      const [balance, { maxFeePerGas }] = await Promise.all([balanceOf(ctx, ctx.state.agent.agentWallet), feeCaps(ctx.c.rpc)]);
+      const attestReserve = ATTEST_GAS * maxFeePerGas;
+      ctx.fundWei = attestReserve > ctx.floatWei ? attestReserve : ctx.floatWei;
+      return balance >= ctx.fundWei ? `VM wallet balance ${fmtEth(balance)}` : false;
+    },
     async run(ctx) {
-      const { sendWith } = await ctx.keydLib();
+      const { sendWith, addressOf, feeCaps } = await ctx.keydLib();
       const to = ctx.state.agent.agentWallet;
       const balance = await balanceOf(ctx, to);
       if (balance >= ctx.fundWei) return;
       const topUp = ctx.fundWei - balance;
-      const res = await sendWith(ctx.operatorKey, to, "0x", ctx.rpc, topUp);
+      const path = ctx.opt["dao-gas-sponsor-key-file"] ?? process.env.EVERFLEET_DAO_GAS_SPONSOR_KEY_FILE;
+      const key = path ? readKey(path) : ctx.operatorKey;
+      const from = path ? addressOf(key) : ctx.operator;
+      const { maxFeePerGas } = await feeCaps(ctx.c.rpc);
+      if (await balanceOf(ctx, from) < topUp + 21000n * maxFeePerGas) {
+        return waitForDaoGas(ctx, to, balance);
+      }
+      const res = await sendWith(key, to, "0x", ctx.rpc, topUp, 21000n);
       if (res.status !== "success") throw new Error(`funding tx ${res.hash} ${res.status}`);
       ctx.log(`    funded ${to} ${fmtEth(topUp)} ETH, tx ${res.hash}`);
     },
