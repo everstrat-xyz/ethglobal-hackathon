@@ -61,5 +61,27 @@
   "H1": "humanSPP.createProposal ok -> 2 sub-approvals -> advance -> advance before the 8004 window reverts -> advance inside [deadline-300, deadline] executes",
   "H1.result": "getAgentWallet(11998)=agentWallet; new seat agentId 11998, pqPkHash set, keyEpoch 1, ensNode=namehash(homie.everstrat-agents.eth), isMember(agentWallet)=true",
   "agentPath": "attestPQ status 1 gas 13171104; propose(intent-valid batch) status 1 gas 3583988"
+ },
+ "H1": {
+  "status": "not created: humanSPP.createProposal reverts until P1 executes",
+  "script": "repo/agent-seat/scripts/ops/governance.sh identity (NEW_SEAT=0x440222fF586178f5C531b08907CA926000fce620)",
+  "actions": [
+   "8004.setAgentWallet(11998, agentWallet, deadline, EIP-712 sig by agentWallet)",
+   "DAO.revoke(agentSPP, oldSeat, CREATE_PROPOSAL)",
+   "DAO.grant(agentSPP, newSeat, CREATE_PROPOSAL)",
+   "DAO.revoke(oldSeat, DAO, SET_AGENT_KEYS)",
+   "DAO.grant(newSeat, DAO, SET_AGENT_KEYS)",
+   "newSeat.setAgentKeys(11998, pqPkHash, 1)",
+   "newSeat.setEnsNode(namehash(homie.everstrat-agents.eth))",
+   "DAO.revoke(DAO, PSP, ROOT)",
+   "DAO.revoke(DAO, PSP, APPLY_UNINSTALLATION)"
+  ],
+  "executeWindow": "[deadline-300, deadline]; ERC-8004 MAX_DEADLINE_DELAY = 5 minutes"
+ },
+ "forkRehearsal2": {
+  "fork": "Sepolia at block 12281583 (live P1 and live ENS present)",
+  "steps": "second guardian approve(P1,true) -> H1 create -> 2 sub-approvals -> advance -> advance inside the window -> executed -> agent attestPQ + propose(intent-valid)",
+  "everfleetVerify": "17/17 PASS",
+  "auditPermissions": "all checks PASS; notes: Multisig EXECUTE on DAO, relay ignores DAO grants"
  }
 }

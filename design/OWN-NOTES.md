@@ -79,3 +79,18 @@ An editing pass over the docs surfaced five defects in the contracts, all fixed 
 Context string corrected to `""` in §3.3 — the vendored verifier enforces an empty FIPS-204 context, so the earlier `everstrat/agent-proposal/v1` label was wrong. A bit-flipped signature now yields a successful `attestPQ` returning 0 and a `propose` revert, not two failed txs.
 
 56/56 tests.
+
+## Revision 2026-12-06: Sepolia wiring, three deploy defects
+
+Found while submitting the human-pipeline batch; diagnosis and tx hashes in `artifacts/human-pipeline.json`.
+
+1. `humanSPP.createProposal` reverted `SubProposalCreationFailed(multisig, DaoUnauthorized(dao, multisig, humanSPP, CREATE_PROPOSAL))`. Multisig's `CREATE_PROPOSAL` admits listed members only and the SPP is not one. The deploy batch now grants it.
+2. Human stage 0 had `voteDuration = 0`, which is also the Multisig sub-proposal's `endDate - startDate`: the vote closed in its creation block. Now 3 days.
+3. `DeployDao` passed the verifier's runtime code to `create`; `0x269A…E5C1` holds 32 zero bytes and the first seat (immutable verifier) could never attest. `RuntimeDeployer` wraps the runtime; verifier and seat redeployed (`0x4d15…b722`, `0x4402…e620`).
+4. The Admin-uninstall batch left `ROOT` and `APPLY_UNINSTALLATION` with the PSP; H1 revokes both.
+
+Repair path: P1 is a direct Multisig proposal (the Multisig holds `EXECUTE` on the DAO), then H1 through the repaired human pipeline. ERC-8004 `setAgentWallet` only accepts `block.timestamp <= deadline <= block.timestamp + 300`, so H1 must execute inside the last 5 minutes before its signature deadline.
+
+ENS registered on Sepolia ENSv2 through the deployment the Universal Resolver uses (the GitHub deployments folder lists a different one). Revision item 5 of 2026-12-05 says the relay's `setAgentWallet` is DAO-only; the code authorises it through the guardian condition, so the DAO cannot call it and DESIGN §3.6's rotation batch would revert on that action.
+
+87/87 forge tests (+1 skipped), 21 skill tests, 4 CLI tests.
