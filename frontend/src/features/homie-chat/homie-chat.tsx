@@ -97,6 +97,9 @@ function statusLine(status: HomieStatus | null): {
   };
 }
 
+const sentence = (value: string) =>
+  `${value.charAt(0).toUpperCase()}${value.slice(1)}${/[.!?]$/.test(value) ? "" : "."}`;
+
 function TxLink({ hash, children }: { hash?: string; children: string }) {
   if (!hash) return null;
   return (
@@ -150,7 +153,7 @@ function DraftCard({ draft }: { draft: Draft }) {
       {draft.problems.length ? (
         <ul className="list-disc space-y-1 pl-5 text-sm text-error-ink">
           {draft.problems.map((problem) => (
-            <li key={problem}>{problem}</li>
+            <li key={problem}>{sentence(problem)}</li>
           ))}
         </ul>
       ) : null}
@@ -181,7 +184,7 @@ function ProposalCard({
     return (
       <div className="flex flex-col gap-1 text-sm">
         <StatusMark kind="muted">Not submitted</StatusMark>
-        <p className="text-muted-foreground">{proposal.reason}</p>
+        <p className="text-muted-foreground">{sentence(proposal.reason)}</p>
       </div>
     );
   }
