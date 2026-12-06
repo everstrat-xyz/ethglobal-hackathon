@@ -17,6 +17,7 @@ export const pending = (msg) => { throw new Pending(msg); };
 const HERE = import.meta.dirname;
 const VM_DIR = resolve(HERE, "../../vm");
 const GOVERNANCE = resolve(HERE, "../../ops/governance.sh");
+const SKILL_DIR = resolve(HERE, "../../../skill");
 export const ARM_CHECK_DIGEST = keccak256("everfleet arm-check v1");
 
 const ethToWei = (s) => BigInt(Math.round(Number(s) * 1e9)) * 10n ** 9n;
@@ -136,10 +137,10 @@ export const steps = [
     },
   },
   {
-    id: "bootstrap", title: "bootstrap VM: pinned Node, keyd, Hermes", needsVm: true,
+    id: "bootstrap", title: "bootstrap VM: pinned Node, keyd, Hermes (pinned commit) with the Everhomie persona and skill", needsVm: true,
     async done(ctx) { return R(ctx, "test -x /usr/local/bin/keyd && test -x /usr/local/bin/hermes-run && test -x \"$(command -v hermes)\"").code === 0 ? "keyd + hermes present" : false; },
     async run(ctx) {
-      const tar = ok(ctx.spawn("sh", ["-c", `tar -czf - -C '${VM_DIR}' keyd.mjs package.json package-lock.json | base64 -w0`]), "tar keyd");
+      const tar = ok(ctx.spawn("sh", ["-c", `tar -czf - -C '${VM_DIR}' keyd.mjs package.json package-lock.json hermes -C '${SKILL_DIR}/skills' dao-liquidity-planner -C '${SKILL_DIR}/examples' dao.sepolia.json | base64 -w0`]), "tar keyd");
       ok(R(ctx, "mkdir -p /opt/keyd && base64 -d | tar -xzf - -C /opt/keyd", { input: tar.stdout }), "unpack keyd");
       const r = ok(R(ctx, "bash -s", { input: readFileSync(join(VM_DIR, "bootstrap.sh"), "utf8"), timeout: 900000 }), "bootstrap.sh");
       r.stdout.trim().split("\n").slice(-4).forEach((l) => ctx.log(`    vm: ${l}`));
@@ -165,6 +166,15 @@ export const steps = [
       ok(R(ctx, "umask 077 && cat > /run/keyd/venice", { input: key }), "push venice key");
       const probe = ok(R(ctx, "curl -s -o /dev/null -w '%{http_code}' -H \"Authorization: Bearer $(cat /run/keyd/venice)\" https://api.venice.ai/api/v1/models"), "venice probe");
       if (probe.stdout.trim() !== "200") throw new Error(`Venice rejected the key (HTTP ${probe.stdout.trim()})`);
+    },
+  },
+  {
+    id: "agent", title: "Hermes answers on the VM through Venice and sees the skill", needsVm: true, always: true,
+    async run(ctx) {
+      const r = ok(R(ctx, "hermes-run chat -q 'Reply with exactly the word READY and nothing else.' --oneshot -Q -t skills", { timeout: 300000 }), "hermes smoke test");
+      if (!/\bREADY\b/.test(r.stdout)) throw new Error(`Hermes did not answer READY: ${r.stdout.slice(-300)}`);
+      ok(R(ctx, "test -f /opt/hermes-home/skills/dao-liquidity-planner/SKILL.md && test -f /opt/hermes-home/skills/dao-liquidity-planner/dao.json"), "skill installed");
+      ctx.log("    hermes: READY via Venice; dao-liquidity-planner installed");
     },
   },
   {
