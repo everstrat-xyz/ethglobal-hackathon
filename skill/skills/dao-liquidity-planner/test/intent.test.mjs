@@ -13,12 +13,20 @@ test("execute calldata is byte-identical to solc", () => {
   assert.equal(executeCalldata(g.actions), g.calldata);
 });
 
-test("compiled batch starts with the meter, then approve, then mint", () => {
-  const { actions } = compile(good, cfg);
+test("compiled batch meters the mint and approves the exact amount of each nonzero token", () => {
+  const amount1 = "2500000";
+  const { actions } = compile({ ...good, amounts: { ...good.amounts, amount1 } }, cfg);
   assert.equal(actions[0].to.toLowerCase(), cfg.meter.toLowerCase());
   assert.equal(actions[0].data.slice(0, 10), "0xe283bfbf");
+  assert.deepEqual(actions.slice(1, -1).map(({ to, data }) => [
+    to, data.slice(0, 10), data.slice(34, 74), BigInt("0x" + data.slice(74)).toString(),
+  ]), [
+    [good.pool.token0, "0x095ea7b3", cfg.npm.slice(2).toLowerCase(), good.amounts.amount0],
+    [good.pool.token1, "0x095ea7b3", cfg.npm.slice(2).toLowerCase(), amount1],
+  ]);
   assert.equal(actions.at(-1).to.toLowerCase(), cfg.npm.toLowerCase());
   assert.equal(actions.at(-1).data.slice(0, 10), "0x88316456");
+  assert.deepEqual(compile(good, cfg).actions.slice(1, -1), [actions[1]]);
 });
 
 test("valid intent passes every static check", async () => {

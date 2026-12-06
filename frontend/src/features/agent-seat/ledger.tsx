@@ -3,12 +3,8 @@
 import { announce, prepareAnnouncements } from "@ui-sdk/core";
 import { CheckIcon, CopyIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { ANALYTICS_TITLE_CLASS } from "@/components/ui/analytics-layout";
 import { cn } from "@/lib/utils";
-import type { getProposalCopy } from "./demo-model";
-
-type ProposalCopy = ReturnType<typeof getProposalCopy>;
-export type StatusKind = ProposalCopy["mark"];
+export type StatusKind = "muted" | "pending" | "ready" | "done" | "halted";
 
 const markStyles: Record<StatusKind, string> = {
   muted: "bg-surface-soft text-muted-foreground",
@@ -17,10 +13,6 @@ const markStyles: Record<StatusKind, string> = {
   done: "bg-success-surface text-success-ink",
   halted: "bg-error-surface text-error-ink",
 };
-
-export function getStatusLabel(copy: ProposalCopy) {
-  return copy.mark === "ready" ? "Executable" : copy.label;
-}
 
 export function StatusMark({
   kind,
@@ -48,7 +40,7 @@ export function StatusMark({
   );
 }
 
-export function Mono({
+function Mono({
   children,
   className,
 }: {
@@ -108,48 +100,5 @@ export function CopyValue({
         className="size-3 shrink-0 text-muted-foreground"
       />
     </button>
-  );
-}
-
-const sourceTitles = {
-  CHAIN: "Simulated value. Source in a live deployment: contract read",
-  METER: "Simulated value. Source in a live deployment: ExecMeter",
-  DEMO: "Demo fixture with no on-chain source",
-} as const;
-
-export function SourceTag({
-  source,
-  separator = true,
-}: {
-  source: keyof typeof sourceTitles;
-  separator?: boolean;
-}) {
-  return (
-    <span
-      title={sourceTitles[source]}
-      className="text-[10px] leading-4 font-normal tracking-[0.08em] whitespace-nowrap text-muted-foreground uppercase"
-    >
-      {separator ? <span aria-hidden="true">· </span> : null}
-      {source}
-    </span>
-  );
-}
-
-export function PanelHeader({
-  id,
-  title,
-  note,
-}: {
-  id: string;
-  title: string;
-  note: ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-5 pt-5 pb-3 sm:px-6 sm:pt-6">
-      <h2 id={id} className={ANALYTICS_TITLE_CLASS}>
-        {title}
-      </h2>
-      <span className="text-xs text-muted-foreground">{note}</span>
-    </div>
   );
 }

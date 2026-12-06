@@ -69,11 +69,14 @@ export function compile(intent, config) {
   const actions = [
     { to: config.meter, value: "0", data: "0x" + SIG_CONSUME.slice(2) + word(intent.notionalWeth) + tagHex },
   ];
-  const weth = config.weth.toLowerCase();
-  const t0 = intent.pool.token0.toLowerCase();
-  const t1 = intent.pool.token1.toLowerCase();
-  const wethAmount = t0 === weth ? intent.amounts.amount0 : t1 === weth ? intent.amounts.amount1 : "0";
-  if (wethAmount !== "0") actions.push({ to: weth, value: "0", data: "0x" + SIG_APPROVE.slice(2) + addr(config.npm) + word(wethAmount) });
+  const approvals = [
+    [intent.pool.token0, intent.amounts.amount0],
+    [intent.pool.token1, intent.amounts.amount1],
+  ];
+  for (const [token, amount] of approvals) {
+    if (BigInt(amount) === 0n) continue;
+    actions.push({ to: token.toLowerCase(), value: "0", data: SIG_APPROVE + addr(config.npm) + word(amount) });
+  }
   actions.push({ to: config.npm, value: "0", data: mintCalldata(intent, config.npm) });
 
   return {

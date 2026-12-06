@@ -8,8 +8,6 @@ Review the proposed actions before confirming in your wallet. Direct multisig ap
 
 A guardian of the current DAO can choose **Add guardian** and enter a wallet address or ENS name. For ENS, select Ethereum Mainnet or Sepolia and check the resolved address before creating the proposal. The proposal records that wallet address and the proposer's first approval. Other eligible guardians can choose **Approve and try to execute**. The wallet joins when the proposal executes, with the approval threshold unchanged.
 
-The **Agent demo** and **Governance demo** tabs run the original simulation with sample data. They work without a wallet or RPC access.
-
 ## Run from source
 
 ```sh
@@ -19,21 +17,24 @@ bun run dev
 
 Open [Agent Seat](http://localhost:3000/agent-seat/).
 
-## Share the demo
+## Chat with Homie
 
-Run `bun run build` to generate the static site in `out/`. Serve that directory at the root of a static HTTP host, or share the zip and have testers run the following command from the extracted directory.
+The **Chat with Homie** tab sends each message to `/api/homie/chat/`, a server route in this app. The route forwards it to the agent's chat gateway on the VM ([`cli/vm/homie-chat`](../cli/vm/homie-chat)) and passes back Homie's reply, the proposal draft with its validation result and, once a proposal is submitted, its progress: the attestPQ and propose transactions and the proposal ID.
 
-```sh
-python3 -m http.server 8080 --bind 127.0.0.1
-```
+Set these server-only variables in the Vercel project (never with a `NEXT_PUBLIC_` prefix):
 
-Open [the local demo](http://127.0.0.1:8080/). The exported site needs only a static HTTP server. No Bun install, wallet, RPC URL, or credentials are required for testers.
+| Variable | Value |
+| --- | --- |
+| `HOMIE_CHAT_URL` | HTTPS base URL of the gateway, for example `https://<vm-ipv4>:<mapped-port>` |
+| `HOMIE_CHAT_TOKEN` | The bearer token from `/etc/homie-chat.env` on the VM |
+| `HOMIE_CHAT_CA` | Base64-encoded public PEM certificate or CA bundle for a private certificate |
 
-## Test paths
+For a direct Aleph TCP forward, set `HOMIE_TLS_CERT_FILE` and `HOMIE_TLS_KEY_FILE` in the gateway's environment before enabling the forward. The certificate should cover the public IP used in `HOMIE_CHAT_URL` and `127.0.0.1` for the installer's health check. Set `HOMIE_GATEWAY_HOST=0.0.0.0` once TLS is configured. Keep the TLS private key on the VM. Pass `HOMIE_TLS_CA_FILE` to the installer if the leaf certificate needs a separate CA bundle for the local health check. Leave `HOMIE_CHAT_CA` empty when the gateway uses a publicly trusted certificate.
 
-- **Agent proposals.** Open Demo settings to choose an operation and a scenario. For the full flow, start at Draft, simulate submission, fast-forward review, and confirm execution. Check the WETH budget and open Proposal details for the sample receipt.
-- **Veto and pause.** Switch to Guardian to veto a pending proposal or pause the agent. Try executing while paused.
-- **DAO governance.** Pick a change, approve as two distinct guardians, fast-forward the timelock, then execute. Use Resume agent to lift a pause. Try the budget change and check the new limit in Agent proposals.
-- **Failures.** Open Demo settings and use the scenario picker to try a market move, a WETH budget limit, an exhausted execution count, cooldown, invalid intent, failed signature, or expiry.
+Without the gateway URL or token, the tab shows an offline notice and the rest of the site works as before. The route accepts same-origin requests only, caps messages at 600 characters, allows each visitor 6 messages per 10 minutes and everyone 60 per hour (per server instance), and gives up on the gateway after 55 seconds. The gateway applies its own limits, which are the ones that count.
 
-`bun run check` runs linting and type checks. `bun test` runs the simulation tests.
+## Build and deploy
+
+`bun run build` produces a Next.js server build. The chat needs a server route, so the static `out/` export is gone: deploy with the Next.js framework preset on Vercel, with no Output Directory override.
+
+`bun run check` runs linting and type checks. `bun test` runs the unit tests.

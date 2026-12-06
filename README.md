@@ -17,11 +17,11 @@ It ships as four parts that work together:
 | [`skill/`](skill) | **Skills library** | An agent skill (`dao-liquidity-planner`, built on Uniswap's `liquidity-planner`) that turns "put 0.05 WETH into a WETH/USDC range around the current price" into a strict, schema-checked intent, compiles it to DAO proposal calldata, and validates it against the live on-chain limits before anything is signed. The agent shows humans a diff of numbers read from chain, never a raw calldata blob. |
 | [`cli/`](cli) | **CLI tool** (`everfleet`) | Stands an agent up (`up`: funded wallet, VM, keys, identity, DAO proposal, first attestation), and lets anyone check it (`verify`, `audit-permissions`) or stop it (`pause`). |
 | [`contracts/`](contracts) | **On-chain rules** | The agent's DAO seat, the execution envelope, the guardian veto and pause, and the post-quantum signature check. |
-| [`frontend/`](frontend) | **Web app** | Live Sepolia proposals and wallet actions, alongside the interactive Agent Seat simulations. |
+| [`frontend/`](frontend) | **Web app** | Live Sepolia proposals and wallet actions. |
 
 **What a DAO gets:** an agent that can propose liquidity moves around the clock, and a hard limit on the damage it can do. The limits (allowed pools, recipient, range width, price sanity, spend budget) are enforced on-chain at execution, and only the DAO's human pipeline can change them.
 
-The planner supports opening positions and managing strategy entries. Rebalances, fee collection and position closes remain simulation scenarios. The live agent starts after the governance proposals below execute.
+The planner supports opening positions and managing strategy entries. It does not compile rebalances, fee collection or position closes yet. The live agent starts after the governance proposals below execute.
 
 ## Built on Everstrat
 
@@ -120,9 +120,9 @@ Hermes answered through Venice locally and validated an intent against the live 
 | Path | What it is |
 |---|---|
 | [`contracts/`](contracts) | Solidity (Foundry): `AgentSeat`, `EnvelopeCondition`, `ExecMeter`, `GuardianRelay`, the Aragon plugin setup, deploy script, tests. [README](contracts/README.md) |
-| [`cli/`](cli) | `everfleet`: `verify`, `audit-permissions`, `status`, `up`, `pause`. Plus `keyd` (in-VM keys) and the governance and ENS runbooks. [README](cli/README.md) |
+| [`cli/`](cli) | `everfleet`: `verify`, `audit-permissions`, `status`, `up`, `pause`. Plus `keyd` (in-VM keys), the Homie chat gateway (`vm/homie-chat`) and the governance and ENS runbooks. [README](cli/README.md) |
 | [`skill/`](skill) | The `dao-liquidity-planner` agent skill: intent schema, compiler, validator. Vendors Uniswap's skills at a pinned commit. [README](skill/README.md) |
-| [`frontend/`](frontend) | Live Sepolia governance, wallet approvals, veto and execution. Also includes the agent and governance simulators. [README](frontend/README.md) |
+| [`frontend/`](frontend) | Live Sepolia governance, wallet approvals, veto and execution, and the Chat with Homie tab. [README](frontend/README.md) |
 | [`deployments/`](deployments) | Deployed addresses, read by the CLI. |
 | [`docs/`](docs) | Design, submission pack, evidence, reference material. [Index](docs/README.md) |
 
@@ -136,6 +136,12 @@ everfleet up
 ```
 
 Run `everfleet up --dry-run` to preview the steps. See the [Everfleet guide](cli/README.md) for system dependencies and funding instructions.
+
+## Chat with Homie
+
+The site's **Chat with Homie** tab lets anyone ask Homie for a proposal. A server route in [`frontend/`](frontend) forwards each message to a small gateway on the agent VM ([`cli/vm/homie-chat`](cli/vm/homie-chat)). The gateway runs Hermes with the `dao-liquidity-planner` skill and no terminal, file or code tools, so the model can only name a WETH amount and a range width. The gateway builds the intent from `dao.json` and chain reads, runs the skill's validator against the live envelope, then has `keyd` sign the digest and sends `attestPQ` and `propose` from the agent wallet.
+
+Limits: 600 characters per message, per-visitor and global message limits, one model run and one proposal at a time, at most 0.01 WETH per proposal, and 2 proposals per hour and 6 per day by default, on top of the seat's own daily limit and the guardians' veto. Until the DAO binds the seat to the agent (H1), Homie answers and validates drafts but submits nothing. Set `HOMIE_CHAT_URL` and `HOMIE_CHAT_TOKEN` on Vercel. For a privately issued TLS certificate, also set `HOMIE_CHAT_CA` ([details](frontend/README.md#chat-with-homie)); [`install.sh`](cli/vm/homie-chat/install.sh) installs the gateway on the VM as a service.
 
 ## Develop
 
