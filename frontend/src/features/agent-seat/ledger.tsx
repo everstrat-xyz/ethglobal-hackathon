@@ -3,7 +3,7 @@
 import { announce, prepareAnnouncements } from "@ui-sdk/core";
 import { CheckIcon, CopyIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { ANALYTICS_LABEL_CLASS } from "@/components/ui/analytics-layout";
+import { ANALYTICS_TITLE_CLASS } from "@/components/ui/analytics-layout";
 import { cn } from "@/lib/utils";
 import type { getProposalCopy } from "./demo-model";
 
@@ -11,11 +11,11 @@ type ProposalCopy = ReturnType<typeof getProposalCopy>;
 export type StatusKind = ProposalCopy["mark"];
 
 const markStyles: Record<StatusKind, string> = {
-  muted: "border-2 border-muted-foreground",
-  pending: "border-2 border-warning-ink",
-  ready: "bg-brand",
-  done: "bg-success-ink",
-  halted: "bg-error-ink",
+  muted: "bg-surface-soft text-muted-foreground",
+  pending: "bg-warning-surface text-warning-ink",
+  ready: "bg-brand text-brand-foreground",
+  done: "bg-success-surface text-success-ink",
+  halted: "bg-error-surface text-error-ink",
 };
 
 export function getStatusLabel(copy: ProposalCopy) {
@@ -32,14 +32,18 @@ export function StatusMark({
   className?: string;
 }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5", className)}>
+    <span
+      className={cn(
+        "inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs leading-4 font-medium",
+        markStyles[kind],
+        className,
+      )}
+    >
       <span
         aria-hidden="true"
-        className={cn("size-2 shrink-0", markStyles[kind])}
+        className="size-1.5 shrink-0 rounded-full bg-current"
       />
-      <span className={cn(ANALYTICS_LABEL_CLASS, "text-foreground")}>
-        {children}
-      </span>
+      {children}
     </span>
   );
 }
@@ -96,7 +100,7 @@ export function CopyValue({
       title={value}
       aria-label={`Copy ${label} ${value}`}
       onClick={copy}
-      className="inline-flex min-h-6 max-w-full flex-row-reverse items-center gap-1.5 text-right hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="inline-flex min-h-6 max-w-full flex-row-reverse items-center gap-1.5 rounded-sm px-1 text-right hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
       <Mono className="min-w-0 [overflow-wrap:anywhere]">{display}</Mono>
       <Icon
@@ -141,11 +145,11 @@ export function PanelHeader({
   note: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border px-3 py-2.5">
-      <h2 id={id} className={cn(ANALYTICS_LABEL_CLASS, "text-foreground")}>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-5 pt-5 pb-3 sm:px-6 sm:pt-6">
+      <h2 id={id} className={ANALYTICS_TITLE_CLASS}>
         {title}
       </h2>
-      <span className="text-[11px] text-muted-foreground">{note}</span>
+      <span className="text-xs text-muted-foreground">{note}</span>
     </div>
   );
 }

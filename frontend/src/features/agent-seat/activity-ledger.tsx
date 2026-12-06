@@ -1,8 +1,4 @@
-import {
-  ANALYTICS_LABEL_CLASS,
-  ANALYTICS_PANEL_CLASS,
-} from "@/components/ui/analytics-layout";
-import { cn } from "@/lib/utils";
+import { ANALYTICS_PANEL_CLASS } from "@/components/ui/analytics-layout";
 import { type DemoState, demoAgent, demoOperations } from "./demo-model";
 import { Mono, PanelHeader } from "./ledger";
 
@@ -63,8 +59,6 @@ const activityCopy = {
 
 const [sampleDate, submittedTime] = demoAgent.submittedAt.split(" ");
 
-const columnClass = "px-3 py-2.5 align-baseline";
-
 export function ActivityLedger({ proposal, paused, operation }: DemoState) {
   const submitted =
     proposal !== "draft" && proposal !== "invalid" && proposal !== "unattested";
@@ -108,70 +102,24 @@ export function ActivityLedger({ proposal, paused, operation }: DemoState) {
         title="Activity"
         note={`Simulated events · ${sampleDate}`}
       />
-      <table className="w-full table-fixed border-collapse text-left narrow:block">
-        <thead className="narrow:hidden">
-          <tr className="border-b border-border">
-            <th
-              scope="col"
-              className={cn(ANALYTICS_LABEL_CLASS, columnClass, "w-[92px]")}
-            >
-              UTC
-            </th>
-            <th scope="col" className={cn(ANALYTICS_LABEL_CLASS, columnClass)}>
-              Event
-            </th>
-            <th
-              scope="col"
-              className={cn(
-                ANALYTICS_LABEL_CLASS,
-                columnClass,
-                "w-[38%] text-right",
-              )}
-            >
-              Source
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border narrow:block">
-          {rows.length === 0 ? (
-            <tr className="narrow:block">
-              <td
-                colSpan={3}
-                className={cn(
-                  columnClass,
-                  "text-muted-foreground narrow:block",
-                )}
-              >
-                No events yet
-              </td>
-            </tr>
-          ) : null}
+      {rows.length ? (
+        <ol className="divide-y divide-border px-5 pb-3 sm:px-6">
           {rows.map(({ time, title, detail }) => (
-            <tr
+            <li
               key={title}
-              className="narrow:grid narrow:grid-cols-[auto_minmax(0,1fr)] narrow:items-baseline"
+              className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5"
             >
-              <td
-                className={cn(
-                  columnClass,
-                  "text-right whitespace-nowrap narrow:pr-0 narrow:pb-0",
-                )}
-              >
-                <Mono>{time}</Mono>
-              </td>
-              <td className={cn(columnClass, "narrow:pb-0")}>{title}</td>
-              <td
-                className={cn(
-                  columnClass,
-                  "text-right font-mono text-xs text-muted-foreground [overflow-wrap:anywhere] narrow:col-span-2 narrow:pt-0.5 narrow:text-left",
-                )}
-              >
+              <Mono className="text-muted-foreground">{time} UTC</Mono>
+              <span className="font-medium">{title}</span>
+              <span className="text-xs text-muted-foreground sm:ml-auto">
                 {detail}
-              </td>
-            </tr>
+              </span>
+            </li>
           ))}
-        </tbody>
-      </table>
+        </ol>
+      ) : (
+        <p className="px-5 pb-5 text-muted-foreground sm:px-6">No events yet</p>
+      )}
     </section>
   );
 }
