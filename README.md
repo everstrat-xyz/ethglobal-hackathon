@@ -120,9 +120,9 @@ Hermes answered through Venice locally and validated an intent against the live 
 | Path | What it is |
 |---|---|
 | [`contracts/`](contracts) | Solidity (Foundry): `AgentSeat`, `EnvelopeCondition`, `ExecMeter`, `GuardianRelay`, the Aragon plugin setup, deploy script, tests. [README](contracts/README.md) |
-| [`cli/`](cli) | `everfleet`: `verify`, `audit-permissions`, `status`, `up`, `pause`. Plus `keyd` (in-VM keys) and the governance and ENS runbooks. [README](cli/README.md) |
+| [`cli/`](cli) | `everfleet`: `verify`, `audit-permissions`, `status`, `up`, `pause`. Plus `keyd` (in-VM keys), the Homie chat gateway (`vm/homie-chat`) and the governance and ENS runbooks. [README](cli/README.md) |
 | [`skill/`](skill) | The `dao-liquidity-planner` agent skill: intent schema, compiler, validator. Vendors Uniswap's skills at a pinned commit. [README](skill/README.md) |
-| [`frontend/`](frontend) | Live Sepolia governance, wallet approvals, veto and execution. [README](frontend/README.md) |
+| [`frontend/`](frontend) | Live Sepolia governance, wallet approvals, veto and execution, and the Chat with Homie tab. [README](frontend/README.md) |
 | [`deployments/`](deployments) | Deployed addresses, read by the CLI. |
 | [`docs/`](docs) | Design, submission pack, evidence, reference material. [Index](docs/README.md) |
 
@@ -136,6 +136,12 @@ everfleet up
 ```
 
 Run `everfleet up --dry-run` to preview the steps. See the [Everfleet guide](cli/README.md) for system dependencies and funding instructions.
+
+## Chat with Homie
+
+The site's **Chat with Homie** tab lets anyone ask Homie for a proposal. A server route in [`frontend/`](frontend) forwards each message to a small gateway on the agent VM ([`cli/vm/homie-chat`](cli/vm/homie-chat)). The gateway runs Hermes with the `dao-liquidity-planner` skill and no terminal, file or code tools, so the model can only name a WETH amount and a range width. The gateway builds the intent from `dao.json` and chain reads, runs the skill's validator against the live envelope, then has `keyd` sign the digest and sends `attestPQ` and `propose` from the agent wallet.
+
+Limits: 600 characters per message, per-visitor and global message limits, one model run and one proposal at a time, at most 0.01 WETH per proposal, and 2 proposals per hour and 6 per day by default, on top of the seat's own daily limit and the guardians' veto. Until the DAO binds the seat to the agent (H1), Homie answers and validates drafts but submits nothing. Vercel needs `HOMIE_CHAT_URL` and `HOMIE_CHAT_TOKEN` ([details](frontend/README.md#chat-with-homie)); [`install.sh`](cli/vm/homie-chat/install.sh) installs the gateway on the VM as a service.
 
 ## Develop
 

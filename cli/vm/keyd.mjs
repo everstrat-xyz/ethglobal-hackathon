@@ -5,6 +5,7 @@
 // Keys live in a 0700 directory on tmpfs (default /run/keyd) and are created once; `init` is idempotent.
 //
 //   keyd init                       → {"agentWallet","pqAlg","pqPk","pqPkHash"}
+//   keyd pubkeys                    → the same public fields, without creating keys (fails if there are none)
 //   keyd consent <typed.json>       → 0x… 65-byte signature over the EIP-712 AgentWalletSet message
 //   keyd pq-sign <digest>           → {"pkSigMsg": "0x" + pk ‖ sig ‖ digest}  (attestPQ calldata arg)
 //   keyd send <to> <data> <rpc> [gas-limit] → signs and broadcasts an EIP-1559 tx with K_ae
@@ -40,14 +41,19 @@ function load() {
   return { ec, seed, pq: ml_dsa44.keygen(seed) };
 }
 
+/** Public half of the existing keys. Unlike init, never creates a key. */
+export function publicKeys() {
+  const { ec, pq } = load();
+  return { agentWallet: addressOf(ec), pqAlg: "ML-DSA-44", pqPk: hex(pq.publicKey), pqPkHash: hex(keccak_256(pq.publicKey)) };
+}
+
 export function init() {
   mkdirSync(DIR, { recursive: true, mode: 0o700 });
   chmodSync(DIR, 0o700);
   const ecPath = join(DIR, "ecdsa.key"), pqPath = join(DIR, "mldsa.seed");
   if (!existsSync(ecPath)) writeFileSync(ecPath, hex(newWalletKey()) + "\n", { mode: 0o600, flag: "wx" });
   if (!existsSync(pqPath)) writeFileSync(pqPath, hex(randomBytes(32)) + "\n", { mode: 0o600, flag: "wx" });
-  const { ec, pq } = load();
-  return { agentWallet: addressOf(ec), pqAlg: "ML-DSA-44", pqPk: hex(pq.publicKey), pqPkHash: hex(keccak_256(pq.publicKey)) };
+  return publicKeys();
 }
 
 /** EIP-712 digest for the ERC-8004 registry's AgentWalletSet(agentId,newWallet,owner,deadline) message. */
@@ -151,9 +157,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const [cmd, arg] = process.argv.slice(2);
   try {
     if (cmd === "init") console.log(JSON.stringify(init()));
+    else if (cmd === "pubkeys") console.log(JSON.stringify(publicKeys()));
     else if (cmd === "consent") console.log(consent(JSON.parse(readFileSync(arg ?? 0, "utf8"))));
     else if (cmd === "pq-sign") console.log(JSON.stringify(pqSign(arg)));
     else if (cmd === "send") console.log(JSON.stringify(await send(arg, process.argv[4], process.argv[5], 0n, process.argv[6] === undefined ? undefined : BigInt(process.argv[6]))));
-    else { console.error("usage: keyd init | consent <typed.json> | pq-sign <digest> | send <to> <data> <rpc> [gas-limit]"); process.exit(2); }
+    else { console.error("usage: keyd init | pubkeys | consent <typed.json> | pq-sign <digest> | send <to> <data> <rpc> [gas-limit]"); process.exit(2); }
   } catch (e) { console.error(`keyd: ${e.message}`); process.exit(1); }
 }

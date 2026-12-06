@@ -51,3 +51,7 @@ test("init is idempotent, pq-sign output has the attestPQ layout and verifies", 
   assert.ok(ml_dsa44.verify(raw.subarray(1312, 1312 + 2420), raw.subarray(1312 + 2420), raw.subarray(0, 1312)));
   assert.throws(() => k.pqSign("0x1234"), /32 bytes/);
 });
+
+test("pubkeys returns the same public fields as init", { skip: !k }, () => {
+  assert.deepEqual(k.publicKeys(), k.init());
+});

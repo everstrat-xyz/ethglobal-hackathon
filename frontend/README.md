@@ -17,14 +17,21 @@ bun run dev
 
 Open [Agent Seat](http://localhost:3000/agent-seat/).
 
-## Share the demo
+## Chat with Homie
 
-Run `bun run build` to generate the static site in `out/`. Serve that directory at the root of a static HTTP host, or share the zip and have testers run the following command from the extracted directory.
+The **Chat with Homie** tab sends each message to `/api/homie/chat/`, a server route in this app. The route forwards it to the agent's chat gateway on the VM ([`cli/vm/homie-chat`](../cli/vm/homie-chat)) and passes back Homie's reply, the proposal draft with its validation result and, once a proposal is submitted, its progress: the attestPQ and propose transactions and the proposal ID.
 
-```sh
-python3 -m http.server 8080 --bind 127.0.0.1
-```
+Set these server-only variables in the Vercel project (never with a `NEXT_PUBLIC_` prefix):
 
-Open [the local demo](http://127.0.0.1:8080/). The exported site needs only a static HTTP server. No Bun install, wallet, RPC URL, or credentials are required for testers.
+| Variable | Value |
+| --- | --- |
+| `HOMIE_CHAT_URL` | Base URL of the gateway, for example `http://<vm-ipv4>:<mapped-port>` |
+| `HOMIE_CHAT_TOKEN` | The bearer token from `/etc/homie-chat.env` on the VM |
+
+Without them the tab shows an offline notice and the rest of the site works as before. The route accepts same-origin requests only, caps messages at 600 characters, allows each visitor 6 messages per 10 minutes and everyone 60 per hour (per server instance), and gives up on the gateway after 55 seconds. The gateway applies its own limits, which are the ones that count.
+
+## Build and deploy
+
+`bun run build` produces a Next.js server build. The chat needs a server route, so the static `out/` export is gone: deploy with the Next.js framework preset on Vercel, with no Output Directory override.
 
 `bun run check` runs linting and type checks. `bun test` runs the unit tests.
