@@ -1,6 +1,10 @@
 # Everhomie demo (AgentSeat flow)
 
-The demo runs entirely in the browser. Sepolia proposals, accounts, balances, approvals, and receipts are sample data.
+The **DAO governance** tab loads proposals from the Everhomie deployment on Sepolia. Connect a browser Ethereum wallet to take an action. Aragon determines who can approve each proposal.
+
+Review the proposed actions before confirming in your wallet. Direct multisig approvals may also execute the proposal. Human SPP proposals show the approvals, timelock and any ERC-8004 execution window. Agent proposals support guardian veto and execution when ready.
+
+The **Agent demo** and **Governance demo** tabs run the original simulation with sample data. They work without a wallet or RPC access.
 
 ## Run from source
 

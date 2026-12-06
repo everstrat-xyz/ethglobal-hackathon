@@ -65,7 +65,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
           )}
         >
           <span>© Everstrat</span>
-          <span>Agent Seat · Sepolia simulation</span>
+          <span>Agent Seat · Sepolia</span>
         </div>
       </footer>
     </div>

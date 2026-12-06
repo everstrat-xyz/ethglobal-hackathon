@@ -42,6 +42,7 @@ import {
   type GovernanceAction,
   GovernancePanel,
 } from "./governance-panel";
+import { LiveGovernance } from "./live/live-governance";
 import { ProposalPanel } from "./proposal-panel";
 
 const scenarioOptions = (Object.keys(scenarioCopy) as ProposalScenario[]).map(
@@ -77,7 +78,7 @@ function matchesFilter({ proposal }: DemoState, filter: LedgerFilter) {
 }
 
 const tabClass =
-  "flex h-10 flex-1 items-center justify-center rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-hover hover:text-foreground data-selected:bg-brand data-selected:text-brand-foreground sm:px-4";
+  "flex min-h-10 flex-1 items-center justify-center rounded-full px-2 text-center text-xs font-medium text-muted-foreground transition-colors hover:bg-hover hover:text-foreground data-selected:bg-brand data-selected:text-brand-foreground sm:flex-none sm:px-4 sm:text-sm sm:whitespace-nowrap";
 
 const filterClass =
   "rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-hover hover:text-foreground data-pressed:bg-brand data-pressed:text-brand-foreground";
@@ -85,7 +86,7 @@ const filterClass =
 export function AgentSeatDemo() {
   const [state, setState] = useState(initialDemoState);
   const [resetCount, setResetCount] = useState(0);
-  const [tab, setTab] = useState("proposals");
+  const [tab, setTab] = useState("live");
   const [filter, setFilter] = useState<LedgerFilter>("all");
   const allowed = canAct(state);
   const hasRange = demoOperations[state.operation].cost > 0;
@@ -117,11 +118,11 @@ export function AgentSeatDemo() {
             Agent Seat
           </h1>
           <p className="mt-2 max-w-[54ch] text-base leading-6 text-muted-foreground">
-            Review agent proposals and simulate governance for {demoAgent.dao}.
+            Review agent proposals and vote on governance for {demoAgent.dao}.
           </p>
         </div>
         <Badge variant="outline" className="mt-1 bg-card">
-          {demoAgent.network} simulation
+          {tab === "live" ? "Live Sepolia" : `${demoAgent.network} simulation`}
         </Badge>
       </div>
 
@@ -137,14 +138,22 @@ export function AgentSeatDemo() {
               aria-label="Agent Seat workflow"
               className="flex w-full rounded-full bg-surface-strong p-1 sm:w-fit"
             >
-              <TabsTab value="proposals" className={tabClass}>
-                Agent proposals
-              </TabsTab>
-              <TabsTab value="governance" className={tabClass}>
+              <TabsTab value="live" className={tabClass}>
                 DAO governance
               </TabsTab>
+              <TabsTab value="proposals" className={tabClass}>
+                Agent demo
+              </TabsTab>
+              <TabsTab value="governance" className={tabClass}>
+                Governance demo
+              </TabsTab>
             </TabsList>
-            <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+            <div
+              className={cn(
+                "flex w-full flex-wrap items-end gap-2 sm:w-auto",
+                tab === "live" && "hidden",
+              )}
+            >
               <DemoSelect
                 label="View as"
                 className="min-w-[7rem] flex-1 sm:flex-none"
@@ -168,7 +177,7 @@ export function AgentSeatDemo() {
               </CollapsibleTrigger>
             </div>
           </div>
-          <CollapsiblePanel>
+          <CollapsiblePanel className={tab === "live" ? "hidden" : undefined}>
             <div
               className={cn(
                 ANALYTICS_SECTION_CLASS,
@@ -234,6 +243,9 @@ export function AgentSeatDemo() {
           </CollapsiblePanel>
         </Collapsible>
 
+        <TabsPanel value="live" keepMounted className="pt-4 sm:pt-5">
+          <LiveGovernance active={tab === "live"} />
+        </TabsPanel>
         <TabsPanel
           value="proposals"
           className="flex flex-col gap-4 pt-4 sm:gap-5 sm:pt-5"
