@@ -1,0 +1,523 @@
+{
+ "chainId": 11155111,
+ "dao": "0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E",
+ "lastPermissionChangeBlock": 12281396,
+ "grants": 41,
+ "matrix": [
+  {
+   "where": "0x03b1cd61bec7436a1c22c7b46ba098f57378f277",
+   "whereAddr": "0x03b1cd61bec7436a1c22c7b46ba098f57378f277",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "UPDATE_RULES",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "0x3661482b278932ea8fee3a559a8703149b56ed44",
+   "whereAddr": "0x3661482b278932ea8fee3a559a8703149b56ed44",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "UPDATE_RULES",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "AdminPlugin(uninstalled)",
+   "whereAddr": "0xbd66891f0f31d2571f6353c61ec64007850cc82b",
+   "who": "0xdf897e5a1c17a19a099e6c5b7d741962e1bf96f8",
+   "whoAddr": "0xdf897e5a1c17a19a099e6c5b7d741962e1bf96f8",
+   "permission": "EXECUTE_PROPOSAL",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "AgentSeat(retired)",
+   "whereAddr": "0x12edcc80763f9b3d4fd254c860af301c589f3811",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "SET_AGENT_KEYS",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "agentSPP",
+   "whereAddr": "0x82a9da2412b110f021bd0d9f03d315ecb0a594ff",
+   "who": "ANY_ADDR",
+   "whoAddr": "0xffffffffffffffffffffffffffffffffffffffff",
+   "permission": "ADVANCE",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "agentSPP",
+   "whereAddr": "0x82a9da2412b110f021bd0d9f03d315ecb0a594ff",
+   "who": "AgentSeat(retired)",
+   "whoAddr": "0x12edcc80763f9b3d4fd254c860af301c589f3811",
+   "permission": "CREATE_PROPOSAL",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "agentSPP",
+   "whereAddr": "0x82a9da2412b110f021bd0d9f03d315ecb0a594ff",
+   "who": "ANY_ADDR",
+   "whoAddr": "0xffffffffffffffffffffffffffffffffffffffff",
+   "permission": "EXECUTE_PROPOSAL",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "agentSPP",
+   "whereAddr": "0x82a9da2412b110f021bd0d9f03d315ecb0a594ff",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "SET_METADATA",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "agentSPP",
+   "whereAddr": "0x82a9da2412b110f021bd0d9f03d315ecb0a594ff",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "SET_TARGET_CONFIG",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "agentSPP",
+   "whereAddr": "0x82a9da2412b110f021bd0d9f03d315ecb0a594ff",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "SET_TRUSTED_FORWARDER",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "agentSPP",
+   "whereAddr": "0x82a9da2412b110f021bd0d9f03d315ecb0a594ff",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "UPDATE_STAGES",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "DAO",
+   "whereAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "who": "PSP",
+   "whoAddr": "0xc24188a73dc09aa7c721f96ad8857b469c01dc9f",
+   "permission": "APPLY_UNINSTALLATION",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "DAO",
+   "whereAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "who": "agentSPP",
+   "whoAddr": "0x82a9da2412b110f021bd0d9f03d315ecb0a594ff",
+   "permission": "EXECUTE",
+   "condition": "EnvelopeCondition",
+   "live": "conditional"
+  },
+  {
+   "where": "DAO",
+   "whereAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "who": "humanSPP",
+   "whoAddr": "0x0012d4db1a774accfebed040d87f7dc82fa8a373",
+   "permission": "EXECUTE",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "DAO",
+   "whereAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "who": "Multisig",
+   "whoAddr": "0x74ab64373cec06c74ff7b7c0613f97d147a5551e",
+   "permission": "EXECUTE",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "DAO",
+   "whereAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "REGISTER_STANDARD_CALLBACK",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "DAO",
+   "whereAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "ROOT",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "DAO",
+   "whereAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "who": "PSP",
+   "whoAddr": "0xc24188a73dc09aa7c721f96ad8857b469c01dc9f",
+   "permission": "ROOT",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "DAO",
+   "whereAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "SET_METADATA",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "DAO",
+   "whereAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "SET_TRUSTED_FORWARDER",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "DAO",
+   "whereAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "UPGRADE_DAO",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "EnvelopeCondition",
+   "whereAddr": "0xeccf081d72e4e36f570b9da0660125ed7a5cf849",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "MANAGE_ENVELOPE",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "ExecMeter",
+   "whereAddr": "0xa70444e16dde163fd38487119724fc491eb33fac",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "SET_BUDGET",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "ExecuteSelectorCondition",
+   "whereAddr": "0x419eea12fe251e2fccccb8a0317358b95f3e1706",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "MANAGE_SELECTORS",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "GuardianRelay",
+   "whereAddr": "0x27eca5d2c7a4436cf7a88a995702167fc06499aa",
+   "who": "ANY_ADDR",
+   "whoAddr": "0xffffffffffffffffffffffffffffffffffffffff",
+   "permission": "PAUSE",
+   "condition": "MultisigMemberCondition",
+   "live": "conditional"
+  },
+  {
+   "where": "GuardianRelay",
+   "whereAddr": "0x27eca5d2c7a4436cf7a88a995702167fc06499aa",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "SET_AGENT",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "GuardianRelay",
+   "whereAddr": "0x27eca5d2c7a4436cf7a88a995702167fc06499aa",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "UNPAUSE",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "GuardianRelay",
+   "whereAddr": "0x27eca5d2c7a4436cf7a88a995702167fc06499aa",
+   "who": "ANY_ADDR",
+   "whoAddr": "0xffffffffffffffffffffffffffffffffffffffff",
+   "permission": "VETO",
+   "condition": "MultisigMemberCondition",
+   "live": "conditional"
+  },
+  {
+   "where": "humanSPP",
+   "whereAddr": "0x0012d4db1a774accfebed040d87f7dc82fa8a373",
+   "who": "ANY_ADDR",
+   "whoAddr": "0xffffffffffffffffffffffffffffffffffffffff",
+   "permission": "ADVANCE",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "humanSPP",
+   "whereAddr": "0x0012d4db1a774accfebed040d87f7dc82fa8a373",
+   "who": "ANY_ADDR",
+   "whoAddr": "0xffffffffffffffffffffffffffffffffffffffff",
+   "permission": "CREATE_PROPOSAL",
+   "condition": "MultisigMemberCondition",
+   "live": "conditional"
+  },
+  {
+   "where": "humanSPP",
+   "whereAddr": "0x0012d4db1a774accfebed040d87f7dc82fa8a373",
+   "who": "ANY_ADDR",
+   "whoAddr": "0xffffffffffffffffffffffffffffffffffffffff",
+   "permission": "EXECUTE_PROPOSAL",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "humanSPP",
+   "whereAddr": "0x0012d4db1a774accfebed040d87f7dc82fa8a373",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "SET_METADATA",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "humanSPP",
+   "whereAddr": "0x0012d4db1a774accfebed040d87f7dc82fa8a373",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "SET_TARGET_CONFIG",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "humanSPP",
+   "whereAddr": "0x0012d4db1a774accfebed040d87f7dc82fa8a373",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "SET_TRUSTED_FORWARDER",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "humanSPP",
+   "whereAddr": "0x0012d4db1a774accfebed040d87f7dc82fa8a373",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "UPDATE_STAGES",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "Multisig",
+   "whereAddr": "0x74ab64373cec06c74ff7b7c0613f97d147a5551e",
+   "who": "ANY_ADDR",
+   "whoAddr": "0xffffffffffffffffffffffffffffffffffffffff",
+   "permission": "CREATE_PROPOSAL",
+   "condition": "Multisig listed-member condition",
+   "live": "conditional"
+  },
+  {
+   "where": "Multisig",
+   "whereAddr": "0x74ab64373cec06c74ff7b7c0613f97d147a5551e",
+   "who": "ANY_ADDR",
+   "whoAddr": "0xffffffffffffffffffffffffffffffffffffffff",
+   "permission": "EXECUTE_PROPOSAL",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "Multisig",
+   "whereAddr": "0x74ab64373cec06c74ff7b7c0613f97d147a5551e",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "MANAGE_MEMBERSHIP",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "Multisig",
+   "whereAddr": "0x74ab64373cec06c74ff7b7c0613f97d147a5551e",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "SET_METADATA",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "Multisig",
+   "whereAddr": "0x74ab64373cec06c74ff7b7c0613f97d147a5551e",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "SET_TARGET_CONFIG",
+   "condition": "none",
+   "live": true
+  },
+  {
+   "where": "Multisig",
+   "whereAddr": "0x74ab64373cec06c74ff7b7c0613f97d147a5551e",
+   "who": "DAO",
+   "whoAddr": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e",
+   "permission": "UPDATE_MULTISIG_SETTINGS",
+   "condition": "none",
+   "live": true
+  }
+ ],
+ "checks": [
+  {
+   "id": "ROOT only DAO",
+   "pass": false,
+   "detail": "DAO, PSP"
+  },
+  {
+   "id": "deployer/PSP/Admin hold no ROOT",
+   "pass": false,
+   "detail": "PSP, Admin plugin, guardians"
+  },
+  {
+   "id": "humanSPP EXECUTE on DAO, unconditional",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "id": "agentSPP EXECUTE only via EnvelopeCondition",
+   "pass": true,
+   "detail": "EnvelopeCondition"
+  },
+  {
+   "id": "random address cannot create agent proposals",
+   "pass": true,
+   "detail": "0x000000000000000000000000000000000000beef"
+  },
+  {
+   "id": "agentSPP CREATE_PROPOSAL: AgentSeat only",
+   "pass": false,
+   "detail": "AgentSeat(retired)"
+  },
+  {
+   "id": "agentSPP EDIT granted to nobody",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "id": "agentSPP CANCEL granted to nobody",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "id": "humanSPP UPDATE_STAGES: DAO or nobody",
+   "pass": true,
+   "detail": "DAO"
+  },
+  {
+   "id": "humanSPP SET_TARGET_CONFIG: DAO or nobody",
+   "pass": true,
+   "detail": "DAO"
+  },
+  {
+   "id": "humanSPP UPGRADE_PLUGIN: DAO or nobody",
+   "pass": true,
+   "detail": "nobody"
+  },
+  {
+   "id": "humanSPP SET_TRUSTED_FORWARDER: DAO or nobody",
+   "pass": true,
+   "detail": "DAO"
+  },
+  {
+   "id": "humanSPP UPDATE_RULES: DAO or nobody",
+   "pass": true,
+   "detail": "nobody"
+  },
+  {
+   "id": "agentSPP UPDATE_STAGES: DAO or nobody",
+   "pass": true,
+   "detail": "DAO"
+  },
+  {
+   "id": "agentSPP SET_TARGET_CONFIG: DAO or nobody",
+   "pass": true,
+   "detail": "DAO"
+  },
+  {
+   "id": "agentSPP UPGRADE_PLUGIN: DAO or nobody",
+   "pass": true,
+   "detail": "nobody"
+  },
+  {
+   "id": "agentSPP SET_TRUSTED_FORWARDER: DAO or nobody",
+   "pass": true,
+   "detail": "DAO"
+  },
+  {
+   "id": "agentSPP UPDATE_RULES: DAO or nobody",
+   "pass": true,
+   "detail": "nobody"
+  },
+  {
+   "id": "humanSPP CREATE_PROPOSAL: ANY_ADDR via MultisigMemberCondition",
+   "pass": true,
+   "detail": "ANY_ADDR/MultisigMemberCondition"
+  },
+  {
+   "id": "Multisig CREATE_PROPOSAL includes humanSPP (else humanSPP.createProposal reverts)",
+   "pass": false,
+   "detail": "ANY_ADDR/Multisig listed-member condition"
+  },
+  {
+   "id": "GuardianRelay VETO: ANY_ADDR via MultisigMemberCondition",
+   "pass": true,
+   "detail": "ANY_ADDR/MultisigMemberCondition"
+  },
+  {
+   "id": "GuardianRelay PAUSE: ANY_ADDR via MultisigMemberCondition",
+   "pass": true,
+   "detail": "ANY_ADDR/MultisigMemberCondition"
+  },
+  {
+   "id": "humanSPP effective target = (DAO, Call)",
+   "pass": true,
+   "detail": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e op 0"
+  },
+  {
+   "id": "humanSPP trusted forwarder = 0",
+   "pass": true,
+   "detail": "0x0000000000000000000000000000000000000000"
+  },
+  {
+   "id": "humanSPP config index > 0",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "id": "agentSPP effective target = (DAO, Call)",
+   "pass": true,
+   "detail": "0x84c185a2a0d0ac0f98dcfe3dc923308cad94001e op 0"
+  },
+  {
+   "id": "agentSPP trusted forwarder = 0",
+   "pass": true,
+   "detail": "0x0000000000000000000000000000000000000000"
+  },
+  {
+   "id": "agentSPP config index > 0",
+   "pass": true,
+   "detail": ""
+  }
+ ],
+ "notes": [
+  "Multisig holds EXECUTE on the DAO: 2 of 3 guardians can execute a direct Multisig proposal without the humanSPP timelock.",
+  "GuardianRelay authorises every call through MultisigMemberCondition, not the DAO's permission manager; the DAO grants (SET_AGENT, UNPAUSE) are recorded but the relay does not consult them."
+ ]
+}
