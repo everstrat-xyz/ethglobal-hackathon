@@ -1,4 +1,4 @@
-# Everstrat Agent Seat demo
+# Everhomie demo (AgentSeat flow)
 
 The demo runs entirely in the browser. Sepolia proposals, accounts, balances, approvals, and receipts are sample data.
 
