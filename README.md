@@ -162,7 +162,7 @@ The `.ts` helpers under `cli/scripts/` need Node ≥ 22.18 (`npm run test:script
 
 ## Uniswap integration: contracts and lines
 
-Links are pinned to commit `5627f2f`. Our feedback for Uniswap is in [`FEEDBACK.md`](FEEDBACK.md).
+Links are pinned to commit `5627f2f`; the mainnet swap rows are pinned to `04c6ae1`. Our feedback for Uniswap is in [`FEEDBACK.md`](FEEDBACK.md).
 
 | What | Where |
 |---|---|
@@ -176,6 +176,9 @@ Links are pinned to commit `5627f2f`. Our feedback for Uniswap is in [`FEEDBACK.
 | Pool reads: `observe` (TWAP), `slot0` (spot), `UniswapV3Factory.getPool` | [`EnvelopeCondition.sol` L194 to L221](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/contracts/src/EnvelopeCondition.sol#L194-L221) |
 | Tests: a valid mint passes; wrong recipient, too narrow, off-centre, uncalm and over-cap mints fail | [`EnvelopeCondition.t.sol` L113 to L164](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/contracts/test/EnvelopeCondition.t.sol#L113-L164) |
 | Sepolia addresses: position manager `0x1238…DA52`, factory `0x0227…aC1c`, WETH/USDC 0.05% pool `0x3289…ff1` | [`skill/examples/dao.sepolia.json` L7 to L9](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/skill/examples/dao.sepolia.json#L7-L9), [`deployments/sepolia.json` L32 to L33](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/5627f2f0c6ac77593fc90bfe2ded45428c90b197/deployments/sepolia.json#L32-L33) |
+| Mainnet, during `everfleet up`: a QuoterV2 `quoteExactOutputSingle` quote on the USDC/WETH 0.05% pool, refused if it is more than 2% away from the Chainlink ETH/USDC price | [`funding.mjs` L34 to L48](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/04c6ae100768b2f5979a487247a83954d2e47de1/cli/src/up/funding.mjs#L34-L48) |
+| Mainnet: SwapRouter02 `multicall(deadline, [exactOutputSingle, refundETH])` buys the exact USDC for the agent's ENS name and VM credits | [`funding.mjs` L50 to L65](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/04c6ae100768b2f5979a487247a83954d2e47de1/cli/src/up/funding.mjs#L50-L65), sent at [L200 to L210](https://github.com/everstrat-xyz/ethglobal-hackathon/blob/04c6ae100768b2f5979a487247a83954d2e47de1/cli/src/up/funding.mjs#L200-L210) |
+| The live swap: 0.005912 ETH for 8.358022 USDC, from the identity wallet `everhomie-yo.eth`, 2026-12-06 | [`0x3b79…00fc` on Etherscan](https://etherscan.io/tx/0x3b79082c38927161e1848ab6021ddf7b44e310f22d796061cfdfe3d9139300fc) |
 
 ## Docs
 
