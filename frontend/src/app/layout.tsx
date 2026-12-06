@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Agent Seat | Everstrat",
+  title: "EverHomie | Everstrat",
   description:
     "Explore how a DAO reviews and executes an agent’s liquidity proposal.",
   icons: { icon: "/favicon.ico" },

@@ -52,7 +52,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
                 aria-current="page"
                 className="block rounded-full bg-brand px-3 py-2.5 text-sm leading-none font-medium whitespace-nowrap text-brand-foreground sm:px-4 sm:py-3 sm:text-base"
               >
-                Agent Seat
+                EverHomie
               </a>
             </nav>
             <div className="flex shrink-0 items-center gap-1.5 justify-self-end sm:gap-2">
@@ -72,7 +72,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
             )}
           >
             <span>© Everstrat</span>
-            <span>Agent Seat · Sepolia</span>
+            <span>EverHomie · Sepolia</span>
           </div>
         </footer>
       </div>

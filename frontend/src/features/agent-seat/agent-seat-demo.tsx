@@ -115,7 +115,7 @@ export function AgentSeatDemo() {
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3 sm:mb-8">
         <div>
           <h1 className="text-4xl leading-none font-semibold tracking-[-0.05em] sm:text-5xl">
-            Agent Seat
+            EverHomie
           </h1>
           <p className="mt-2 max-w-[54ch] text-base leading-6 text-muted-foreground">
             Review agent proposals and vote on governance for {demoAgent.dao}.
@@ -135,7 +135,7 @@ export function AgentSeatDemo() {
         <Collapsible>
           <div className="flex flex-wrap items-end justify-between gap-3">
             <TabsList
-              aria-label="Agent Seat workflow"
+              aria-label="EverHomie workflow"
               className="flex w-full rounded-full bg-surface-strong p-1 sm:w-fit"
             >
               <TabsTab value="live" className={tabClass}>
