@@ -1,18 +1,57 @@
 import {
   type Address,
   decodeFunctionData,
+  encodeFunctionData,
+  getAddress,
   type Hash,
   type Hex,
   hexToString,
+  isAddress,
   isAddressEqual,
   keccak256,
   stringToHex,
+  zeroAddress,
 } from "viem";
 import {
   deployment,
   type GovernanceDeployment,
   governanceActionAbi,
+  multisigAbi,
 } from "./contracts";
+
+export const guardianProposalDays = 3;
+
+export function parseGuardianAddress(value: string) {
+  const address = value.trim();
+  if (!isAddress(address) || address === zeroAddress) return undefined;
+  return getAddress(address);
+}
+
+export function guardianProposalRequest(guardian: Address, timestamp: bigint) {
+  const to = deployment.multisig;
+  const action = {
+    to,
+    value: 0n,
+    data: encodeFunctionData({
+      abi: governanceActionAbi,
+      functionName: "addAddresses",
+      args: [[guardian]],
+    }),
+  };
+  const metadata = stringToHex(
+    JSON.stringify({ title: `Add guardian ${shorten(guardian)}` }),
+  );
+  const deadline = timestamp + BigInt(guardianProposalDays * 86_400);
+
+  return {
+    to,
+    data: encodeFunctionData({
+      abi: multisigAbi,
+      functionName: "createProposal",
+      args: [metadata, [action], 0n, true, false, 0n, deadline],
+    }),
+  };
+}
 
 export type ProposalKind = "multisig" | "human" | "agent";
 export const kindLabels: Record<ProposalKind, string> = {
@@ -127,6 +166,11 @@ export function describeAction(
 ) {
   const call = decodeAction(action);
   switch (call?.functionName) {
+    case "addAddresses": {
+      if (!isAddressEqual(action.to, source.multisig)) break;
+      const [members] = call.args;
+      return `Add ${members.length === 1 ? "guardian" : "guardians"} ${members.join(", ")}`;
+    }
     case "grant":
     case "revoke": {
       if (!isAddressEqual(action.to, source.dao)) break;

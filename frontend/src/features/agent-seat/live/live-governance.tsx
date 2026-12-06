@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { formatEther, type Hash, isAddressEqual } from "viem";
+import {
+  type Address,
+  formatEther,
+  type Hash,
+  type Hex,
+  isAddressEqual,
+} from "viem";
 import { sendTransaction } from "viem/actions";
 import { sepolia } from "viem/chains";
 import { useConnection } from "wagmi";
@@ -28,11 +34,14 @@ import {
   deployment,
   type GovernanceDeployment,
   governanceClient,
+  multisigAbi,
 } from "./contracts";
 import { readGovernance, readProposal } from "./governance";
+import { GuardianProposalDialog } from "./guardian-proposal-dialog";
 import {
   type Command,
   describeAction,
+  guardianProposalRequest,
   kindLabels,
   type LiveProposal,
   type ProposalAction,
@@ -312,34 +321,21 @@ export function LiveGovernance({ active }: { active: boolean }) {
     };
   }, [account, active, refresh]);
 
-  async function send() {
-    if (!intent || !connector || !account || !canSend || sending.current)
-      return;
+  async function send(
+    prepare: (account: Address) => Promise<{ to: Address; data: Hex }>,
+    successMessage: string,
+  ) {
+    if (!connector || !account || !canSend || sending.current) return;
     sending.current = true;
-    setIntent(undefined);
     setTransaction({
       phase: "wallet",
-      message: "Checking the proposal and requesting wallet confirmation…",
+      message: "Checking on Sepolia and requesting wallet confirmation…",
     });
     let hash: Hash | undefined;
     try {
-      const current = await readProposal(intent.proposal.ref, account);
-      const command = current.commands.find(
-        ({ name }) => name === intent.command.name,
-      );
-      if (
-        !command ||
-        command.data !== intent.command.data ||
-        !sameActions(current.actions, intent.proposal.actions)
-      ) {
-        throw new Error(
-          "This proposal changed or the action is no longer available. Review its current status.",
-        );
-      }
       const request = {
+        ...(await prepare(account)),
         account,
-        to: command.address,
-        data: command.data,
       } as const;
       await governanceClient.call(request);
       const latest = getConnection(walletConfig);
@@ -383,7 +379,7 @@ export function LiveGovernance({ active }: { active: boolean }) {
         throw new Error("The transaction reverted on Sepolia.");
       setTransaction({
         phase: "success",
-        message: "Transaction confirmed on Sepolia.",
+        message: successMessage,
         hash,
       });
     } catch (error) {
@@ -396,6 +392,45 @@ export function LiveGovernance({ active }: { active: boolean }) {
       setRefresh((value) => value + 1);
       sending.current = false;
     }
+  }
+
+  function confirmProposalAction() {
+    if (!intent) return;
+    setIntent(undefined);
+    void send(async (wallet) => {
+      const current = await readProposal(intent.proposal.ref, wallet);
+      const command = current.commands.find(
+        ({ name }) => name === intent.command.name,
+      );
+      if (
+        !command ||
+        !isAddressEqual(command.address, intent.command.address) ||
+        command.data !== intent.command.data ||
+        !sameActions(current.actions, intent.proposal.actions)
+      ) {
+        throw new Error(
+          "This proposal changed or the action is no longer available. Review its current status.",
+        );
+      }
+      return { to: command.address, data: command.data };
+    }, "Transaction confirmed on Sepolia.");
+  }
+
+  function proposeGuardian(guardian: Address) {
+    if (!snapshot?.isGuardian) return;
+    void send(async () => {
+      const [block, isMember] = await Promise.all([
+        governanceClient.getBlock({ blockTag: "latest" }),
+        governanceClient.readContract({
+          address: deployment.multisig,
+          abi: multisigAbi,
+          functionName: "isMember",
+          args: [guardian],
+        }),
+      ]);
+      if (isMember) throw new Error("This wallet is already a guardian.");
+      return guardianProposalRequest(guardian, block.timestamp);
+    }, "Guardian proposal created on Sepolia.");
   }
 
   return (
@@ -445,14 +480,23 @@ export function LiveGovernance({ active }: { active: boolean }) {
             </>
           ) : null}
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => setRefresh((value) => value + 1)}
-        >
-          Refresh
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setRefresh((value) => value + 1)}
+          >
+            Refresh
+          </Button>
+          {currentAccount && snapshot.isGuardian ? (
+            <GuardianProposalDialog
+              disabled={!canSend || busy}
+              minApprovals={snapshot.minApprovals}
+              onSubmit={proposeGuardian}
+            />
+          ) : null}
+        </div>
       </div>
       {readError ? (
         <p role="alert" className="px-1 text-sm text-error-ink">
@@ -543,7 +587,11 @@ export function LiveGovernance({ active }: { active: boolean }) {
                   Cancel
                 </Button>
               </DialogClose>
-              <Button type="button" disabled={!canSend || busy} onClick={send}>
+              <Button
+                type="button"
+                disabled={!canSend || busy}
+                onClick={confirmProposalAction}
+              >
                 Confirm in wallet
               </Button>
             </DialogFooter>

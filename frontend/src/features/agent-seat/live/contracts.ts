@@ -49,6 +49,7 @@ export const multisigAbi = parseAbi([
   "function hasApproved(uint256 proposalId, address account) view returns (bool)",
   "function canApprove(uint256 proposalId, address account) view returns (bool)",
   "function canExecute(uint256 proposalId) view returns (bool)",
+  "function createProposal(bytes metadata, (address to, uint256 value, bytes data)[] actions, uint256 allowFailureMap, bool approveProposal, bool tryExecution, uint64 startDate, uint64 endDate) returns (uint256 proposalId)",
   "function approve(uint256 proposalId, bool tryExecution)",
   "function execute(uint256 proposalId)",
 ]);
@@ -147,6 +148,7 @@ export const governanceActionAbi = [
     "function mint((address token0, address token1, uint24 fee, int24 tickLower, int24 tickUpper, uint256 amount0Desired, uint256 amount1Desired, uint256 amount0Min, uint256 amount1Min, address recipient, uint256 deadline) params)",
   ),
   ...parseAbi([
+    "function addAddresses(address[] members)",
     "function grant(address where, address who, bytes32 permissionId)",
     "function revoke(address where, address who, bytes32 permissionId)",
     "function setAgentWallet(uint256 agentId, address newWallet, uint256 deadline, bytes signature)",

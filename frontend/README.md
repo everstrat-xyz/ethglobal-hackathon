@@ -6,6 +6,8 @@ WalletConnect uses Everstrat's public project ID by default. To use a different 
 
 Review the proposed actions before confirming in your wallet. Direct multisig approvals may also execute the proposal. Human SPP proposals show the approvals, timelock and any ERC-8004 execution window. Agent proposals support guardian veto and execution when ready.
 
+A guardian of the current DAO can choose **Add guardian** and enter a wallet address. Creating the proposal records the guardian's first approval. Other eligible guardians can open the same proposal and choose **Approve and try to execute**. The wallet joins when the proposal executes, with the approval threshold unchanged.
+
 The **Agent demo** and **Governance demo** tabs run the original simulation with sample data. They work without a wallet or RPC access.
 
 ## Run from source

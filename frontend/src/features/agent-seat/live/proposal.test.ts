@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { encodeFunctionData, keccak256, stringToHex } from "viem";
+import {
+  decodeFunctionData,
+  encodeFunctionData,
+  keccak256,
+  stringToHex,
+  zeroAddress,
+} from "viem";
 import {
   deployment,
   governanceActionAbi,
@@ -11,7 +17,9 @@ import {
 import {
   describeAction,
   executionWindow,
+  guardianProposalRequest,
   type ProposalRef,
+  parseGuardianAddress,
   proposalKey,
   proposalTitle,
 } from "./proposal";
@@ -72,6 +80,41 @@ test("reads JSON and plain-text titles and falls back for off-chain metadata", (
     proposalTitle({ ...ref, metadata: stringToHex("ipfs://metadata") }),
     "Direct multisig",
   );
+});
+
+test("validates and checksums a proposed guardian wallet", () => {
+  const address = "0xe9BEf44a516A70cA83857927A1021D976F52dc4a";
+  assert.equal(parseGuardianAddress(` ${address.toLowerCase()} `), address);
+  assert.equal(parseGuardianAddress("homie.eth"), undefined);
+  assert.equal(parseGuardianAddress("0x1234"), undefined);
+  assert.equal(parseGuardianAddress(zeroAddress), undefined);
+});
+
+test("guardian proposal adds exactly one address through the current multisig", () => {
+  const candidate = "0x1111111111111111111111111111111111111111";
+  const timestamp = 1_796_000_000n;
+  const request = guardianProposalRequest(candidate, timestamp);
+  assert.equal(request.to, deployment.multisig);
+  const proposal = decodeFunctionData({ abi: multisigAbi, data: request.data });
+  assert.equal(proposal.functionName, "createProposal");
+  const [metadata, actions, failures, approve, execute, start, end] =
+    proposal.args;
+  assert.equal(
+    proposalTitle({ ...ref, metadata }),
+    "Add guardian 0x111111…1111",
+  );
+  assert.deepEqual(
+    [failures, approve, execute, start, end],
+    [0n, true, false, 0n, timestamp + 259_200n],
+  );
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].to, deployment.multisig);
+  assert.equal(actions[0].value, 0n);
+  assert.deepEqual(
+    decodeFunctionData({ abi: governanceActionAbi, data: actions[0].data }),
+    { functionName: "addAddresses", args: [[candidate]] },
+  );
+  assert.equal(describeAction(actions[0]), `Add guardian ${candidate}`);
 });
 
 test("decodes DAO grants and scopes the ERC-8004 window to the deployed registry", () => {
