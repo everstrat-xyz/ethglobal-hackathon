@@ -534,7 +534,7 @@ export function LiveGovernance({ active }: { active: boolean }) {
       ) : null}
       {snapshot ? (
         snapshot.proposals.length ? (
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="proposal-grid grid gap-4 lg:grid-cols-2">
             {snapshot.proposals.map((proposal) => (
               <ProposalCard
                 key={proposalKey(proposal.ref)}

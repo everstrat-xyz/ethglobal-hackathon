@@ -418,6 +418,17 @@ html.dark {
       animation: none;
     }
   }
+
+  /*
+   * Proposal cards stretch to their row's height. While one card's action list
+   * is open, its neighbour in the two-column row keeps its own height instead
+   * of stretching under an empty gap. In one column each card is alone in its
+   * row, so these rules change nothing there.
+   */
+  .proposal-grid > :nth-child(odd):has(+ * details[open]),
+  .proposal-grid > :nth-child(odd):has(details[open]) + * {
+    align-self: start;
+  }
 }
 
 /* Keep the overview readable on desktop screens with less vertical room. */
