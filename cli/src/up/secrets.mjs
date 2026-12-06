@@ -1,68 +1,81 @@
-// Where `everfleet up` gets its secrets. It never reads another tool's config (no ~/.hermes, no ~/.aws):
-// the operator wallet is generated for this agent, and the Venice key is given by the person running it.
-import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, statSync } from "node:fs";
 
-const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n; // secp256k1 order
+export const VENICE_KEY_PROBE = "https://api.venice.ai/api/v1/api_keys/rate_limits";
 
-/** The throwaway operator wallet for one agent: created on first use, 0600, kept so leftover funds stay recoverable. */
-export function ensureOperatorWallet(dir) {
-  const path = join(dir, "operator.key");
-  if (existsSync(path)) return { path, created: false };
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  let k;
-  do k = randomBytes(32); while (BigInt("0x" + k.toString("hex")) === 0n || BigInt("0x" + k.toString("hex")) >= N);
-  writeFileSync(path, "0x" + k.toString("hex") + "\n", { mode: 0o600, flag: "wx" });
-  return { path, created: true };
+export function readSecretFile(path, label) {
+  if (typeof path !== "string" || !path) throw new Error(`${label}: supply a file path`);
+  const stat = statSync(path, { throwIfNoEntry: false });
+  if (!stat?.isFile()) throw new Error(`${label} ${path}: file not found`);
+  if (stat.mode & 0o077) throw new Error(`${label} ${path}: readable by group or others (chmod 600)`);
+  const secret = readFileSync(path, "utf8").trim();
+  if (!secret) throw new Error(`${label} ${path}: empty file`);
+  return secret;
 }
 
-/** Reads a line from the terminal without echoing it. */
-export function promptHidden(question, { input = process.stdin, output = process.stderr } = {}) {
-  return new Promise((resolve) => {
-    output.write(question);
-    let buf = "";
-    input.setRawMode?.(true); input.setEncoding("utf8"); input.resume();
-    const done = (v) => { input.removeListener("data", on); input.setRawMode?.(false); input.pause(); output.write("\n"); resolve(v); };
-    const on = (chunk) => {
-      for (const c of chunk) {
-        if (c === "\r" || c === "\n" || c === "\u0004") return done(buf);
-        if (c === "\u0003") { input.setRawMode?.(false); output.write("\n"); process.exit(130); }
-        buf = c === "\u007f" || c === "\b" ? buf.slice(0, -1) : buf + c;
+/** Bare 0x hex or the repo's Foundry JSON format. */
+export function readKey(path) {
+  const raw = readSecretFile(path, "wallet key");
+  let hex = raw;
+  if (raw.startsWith("{")) {
+    try { hex = JSON.parse(raw)?.data?.[0]?.private_key; }
+    catch { throw new Error("wallet key file has invalid JSON"); }
+  }
+  if (typeof hex !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(hex)) {
+    throw new Error("wallet key file must contain a 32-byte hex private key");
+  }
+  return Uint8Array.from(Buffer.from(hex.slice(2), "hex"));
+}
+
+export function promptVeniceKey(input = process.stdin, output = process.stderr) {
+  if (!input.isTTY) throw new Error("supply a Venice API key with --venice-key-file, or run in a terminal to enter it");
+  return new Promise((resolve, reject) => {
+    let value = "";
+    const wasRaw = !!input.isRaw;
+    const finish = (error) => {
+      input.removeListener("data", onData);
+      input.removeListener("end", onEnd);
+      input.setRawMode(wasRaw);
+      input.pause();
+      output.write("\n");
+      if (error) reject(error);
+      else resolve(value.trim());
+    };
+    const onEnd = () => finish();
+    const onData = (chunk) => {
+      for (const char of chunk.toString()) {
+        if (char === "\r" || char === "\n" || char === "\u0004") return finish();
+        if (char === "\u0003") return finish(new Error("Venice key entry cancelled"));
+        if (char === "\u007f" || char === "\b") value = value.slice(0, -1);
+        else value += char;
       }
     };
-    input.on("data", on);
+    input.setRawMode(true);
+    output.write("Venice API key (hidden input): ");
+    input.once("end", onEnd);
+    input.on("data", onData);
+    input.resume();
   });
 }
 
-/**
- * Venice key, in order: --venice-key-file, $VENICE_API_KEY, then a hidden prompt on a terminal.
- * Returns { key, source } or { problem }.
- */
-export async function getVeniceKey(opt, { env = process.env, tty = !!process.stdin.isTTY, prompt = promptHidden, interactive = true } = {}) {
-  if (opt["venice-key-file"]) {
-    const p = opt["venice-key-file"];
-    if (!existsSync(p)) return { problem: `--venice-key-file ${p} does not exist`, explicit: true };
-    const st = statSync(p);
-    if (st.size === 0) return { problem: `--venice-key-file ${p} is empty`, explicit: true };
-    if (st.mode & 0o077) return { problem: `--venice-key-file ${p} is readable by group/other (chmod 600)`, explicit: true };
-    return { key: readFileSync(p, "utf8").trim(), source: p };
-  }
-  if (env.VENICE_API_KEY?.trim()) return { key: env.VENICE_API_KEY.trim(), source: "$VENICE_API_KEY" };
-  if (tty && interactive) {
-    const key = (await prompt("Venice API key (input hidden; create one at https://venice.ai/settings/api): ")).trim();
-    return key ? { key, source: "prompt" } : { problem: "no Venice key entered" };
-  }
-  return { problem: "no Venice key: set VENICE_API_KEY, pass --venice-key-file, or run in a terminal to be prompted" };
-}
+export async function prepareVenice(ctx) {
+  const path = ctx.opt["venice-key-file"];
+  if (!ctx.arm && path === undefined) return "an armed run prompts for the API key";
 
-/** Checks the key against Venice from this machine, before any VM is paid for. */
-export async function veniceKeyWorks(key, fetchFn = fetch) {
+  const key = path === undefined ? await promptVeniceKey() : readSecretFile(path, "Venice key");
+  if (!key || /\s/.test(key)) throw new Error("provide a single Venice API key");
+  if (!ctx.arm) return `key available at ${path}`;
+
+  let response;
   try {
-    const r = await fetchFn("https://api.venice.ai/api/v1/models", { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20000) });
-    return r.status === 200 ? { ok: true } : { ok: false, why: `Venice answered HTTP ${r.status}` };
-  } catch (e) { return { ok: false, why: `could not reach Venice: ${e.message}` }; }
+    response = await (ctx.fetch ?? fetch)(VENICE_KEY_PROBE, {
+      headers: { authorization: `Bearer ${key}` }, redirect: "error", signal: AbortSignal.timeout(20000),
+    });
+  } catch {
+    throw new Error("could not reach Venice to check the API key");
+  }
+  if (!response.ok) throw new Error(`Venice key check returned HTTP ${response.status}`);
+  const body = await response.json().catch(() => null);
+  if (body?.data?.accessPermitted !== true) throw new Error("Venice did not report inference access for this key");
+  ctx.veniceKey = key;
+  return "user-supplied key accepted";
 }
-
-export const keyPathFor = (opt, dir) => opt["operator-key-file"] ?? join(dir, "operator.key");
-export const dirOf = dirname;

@@ -30,6 +30,8 @@ export function addressOf(secretKey) {
   return "0x" + Buffer.from(keccak_256(pub).slice(12)).toString("hex");
 }
 
+export const newWalletKey = () => secp256k1.utils.randomSecretKey();
+
 function load() {
   const ecPath = join(DIR, "ecdsa.key"), pqPath = join(DIR, "mldsa.seed");
   if (!existsSync(ecPath) || !existsSync(pqPath)) throw new Error(`no keys in ${DIR}: run 'keyd init' first`);
@@ -42,7 +44,7 @@ export function init() {
   mkdirSync(DIR, { recursive: true, mode: 0o700 });
   chmodSync(DIR, 0o700);
   const ecPath = join(DIR, "ecdsa.key"), pqPath = join(DIR, "mldsa.seed");
-  if (!existsSync(ecPath)) writeFileSync(ecPath, hex(secp256k1.utils.randomSecretKey()) + "\n", { mode: 0o600, flag: "wx" });
+  if (!existsSync(ecPath)) writeFileSync(ecPath, hex(newWalletKey()) + "\n", { mode: 0o600, flag: "wx" });
   if (!existsSync(pqPath)) writeFileSync(pqPath, hex(randomBytes(32)) + "\n", { mode: 0o600, flag: "wx" });
   const { ec, pq } = load();
   return { agentWallet: addressOf(ec), pqAlg: "ML-DSA-44", pqPk: hex(pq.publicKey), pqPkHash: hex(keccak_256(pq.publicKey)) };

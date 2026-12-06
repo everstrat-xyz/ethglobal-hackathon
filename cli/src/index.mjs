@@ -12,7 +12,6 @@ import {
 import { audit } from "./audit.mjs";
 import { verify as verifyLinks } from "./verify.mjs";
 import { up, down } from "./up/index.mjs";
-import { readKey } from "./up/steps.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -103,7 +102,7 @@ try {
     const rpc = rpcUrl(opt);
     code = await up({ name: pos[1], opt, deployment: d, rpc, verify: (agent) => verifyLinks(d.ensName, { ...d, agentWallet: agent.agentWallet, pqPkHash: agent.pqPkHash }, rpc, VERIFIER_HEX) });
   }
-  else if (cmd === "down") code = await down({ name: pos[1], opt, readKeyFile: readKey });
+  else if (cmd === "down") code = await down({ name: pos[1], opt });
   else if (cmd === "pause") code = await pause(opt);
   else if (cmd === "audit-permissions") {
     const d = loadDeployment(opt.deployment);
@@ -116,7 +115,7 @@ try {
     console.log(`wrote ${out}\nsha256 ${sha256}`);
     code = body.checks.every((c) => c.pass) ? 0 : 1;
   } else {
-    console.error("usage: everfleet <verify [name] | status [--host h] | up <name> [--arm] [...] | down <name> | pause --as <guardian> [--send --key-file f] | audit-permissions [--dao 0x…]> [--rpc URL]");
+    console.error("usage: everfleet <verify [name] | status [--host h] | up <name> [--ens name.eth] [--arm] | down <name> | pause --as <guardian> [--send --key-file f] | audit-permissions [--dao 0x…]> [--rpc URL]");
   }
 } catch (e) {
   console.error(`everfleet: ${e.message}`);

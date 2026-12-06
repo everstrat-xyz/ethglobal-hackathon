@@ -120,12 +120,12 @@ Verified: Hermes with the generated config and persona, run locally, answered th
 
 ## Run an agent
 
-`up` generates a throwaway wallet, asks you to fund it, asks for a Venice API key, then does the rest. It never uses keys that are already on your machine.
+`everfleet up` asks for the agent's `.eth` name and checks its availability and price on Ethereum. An armed run creates a dedicated identity wallet, registers the name to it, and uses that wallet for Aleph Cloud. Enter your Venice API key when prompted or pass `--venice-key-file`. Keep the identity key to reuse the ENS name and Aleph account across VM replacements.
 
 ```bash
 cd cli/vm && npm ci && cd ..
-node src/index.mjs up homie            # dry-run: prints the wallet address to fund and the plan
-node src/index.mjs up homie --arm      # prompts for the Venice key, then provisions
+node src/index.mjs up homie                     # prompts for a name and shows the plan
+node src/index.mjs up homie --ens NAME.eth --arm # first run prints the wallet's funding needs
 ```
 
 See [`cli/README.md`](cli/README.md) for what it needs (OpenSSH ≥ 9.9, the `aleph` CLI) and what is verified.
