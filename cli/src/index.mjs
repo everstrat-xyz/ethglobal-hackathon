@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // everfleet: verify / status / up / pause / audit-permissions for an AgentSeat agent.
-// Read-only unless a command says otherwise (`up --arm` and `pause --send` write). No dependencies beyond Node ≥ 20 (and `cast` for --send).
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -18,8 +18,19 @@ const ROOT = resolve(HERE, "../..");
 const DEPLOYMENT = resolve(ROOT, "deployments/sepolia.json");
 const IDENTITY_DEPLOYMENT = resolve(ROOT, "deployments/sepolia-original.json");
 const VERIFIER_HEX = resolve(ROOT, "contracts/src/pq/MlDsa44.hex");
+const DEFAULT_PROFILE = "homie";
+const USAGE = `Usage: everfleet <command>
 
-const FLAGS = new Set(["arm", "dry-run", "send", "allow-sntrup"]);
+  up                         Start interactive setup or resume the homie profile
+  up [name] --dry-run        Check ENS availability and show the plan
+  up [name] --arm            Apply changes (use --ens to supply the name in scripts)
+  down <name>                Erase the profile's Aleph VM and stop its billing
+  verify [name]              Check the DAO seat and ENS records
+  status [--host user@host]  Check hybrid SSH and Venice TLS
+  pause --as <guardian>      Simulate a DAO pause (add --send --key-file to submit)
+  audit-permissions          Check the DAO's permissions`;
+
+const FLAGS = new Set(["arm", "dry-run", "help", "send", "allow-sntrup"]);
 
 function parseArgs(argv) {
   const pos = [], opt = {};
@@ -34,6 +45,15 @@ function parseArgs(argv) {
 
 const loadDeployment = (p) => JSON.parse(readFileSync(p ?? DEPLOYMENT, "utf8"));
 const rpcUrl = (opt) => opt.rpc ?? process.env.SEPOLIA_RPC ?? DEFAULT_RPC;
+
+function withAgentState(opt, name, useHomeByDefault = false) {
+  if (opt["state-dir"] !== undefined || !name) return opt;
+  const local = resolve(".everfleet");
+  const home = resolve(homedir(), ".everfleet");
+  const hasState = (dir) => ["state.json", "identity.key"].some((file) => existsSync(resolve(dir, name, file)));
+  const existing = [local, home].find(hasState);
+  return { ...opt, "state-dir": existing ?? (useHomeByDefault ? home : local) };
+}
 
 // ── status ──────────────────────────────────────────────────────────────────
 function sh(cmd, args, input = "") {
@@ -91,7 +111,10 @@ const { pos, opt } = parseArgs(process.argv.slice(2));
 const cmd = pos[0];
 let code = 2;
 try {
-  if (cmd === "verify") {
+  if (opt.help || pos.includes("-h")) {
+    console.log(USAGE);
+    code = 0;
+  } else if (cmd === "verify") {
     // The committed deployment lists the agent keys it was deployed with; an agent brought up by `everfleet up`
     // has its own, so they can be overridden.
     const d = { ...loadDeployment(opt.deployment ?? IDENTITY_DEPLOYMENT), ...(opt["agent-wallet"] && { agentWallet: opt["agent-wallet"] }), ...(opt["pq-pk-hash"] && { pqPkHash: opt["pq-pk-hash"] }) };
@@ -101,9 +124,12 @@ try {
   else if (cmd === "up") {
     const d = loadDeployment(opt.deployment ?? IDENTITY_DEPLOYMENT);
     const rpc = rpcUrl(opt);
-    code = await up({ name: pos[1], opt, deployment: d, rpc, verify: (agent) => verifyLinks(d.ensName, { ...d, agentWallet: agent.agentWallet, pqPkHash: agent.pqPkHash }, rpc, VERIFIER_HEX) });
+    const name = pos[1] ?? DEFAULT_PROFILE;
+    const options = withAgentState(opt, name, pos[1] === undefined);
+    if (pos[1] === undefined && process.stdin.isTTY && !options["dry-run"]) options.arm = true;
+    code = await up({ name, opt: options, deployment: d, rpc, verify: (agent) => verifyLinks(d.ensName, { ...d, agentWallet: agent.agentWallet, pqPkHash: agent.pqPkHash }, rpc, VERIFIER_HEX) });
   }
-  else if (cmd === "down") code = await down({ name: pos[1], opt });
+  else if (cmd === "down") code = await down({ name: pos[1], opt: withAgentState(opt, pos[1]) });
   else if (cmd === "pause") code = await pause(opt);
   else if (cmd === "audit-permissions") {
     const d = loadDeployment(opt.deployment);
@@ -116,7 +142,7 @@ try {
     console.log(`wrote ${out}\nsha256 ${sha256}`);
     code = body.checks.every((c) => c.pass) ? 0 : 1;
   } else {
-    console.error("usage: everfleet <verify [name] | status [--host h] | up <name> [--ens name.eth] [--arm] | down <name> | pause --as <guardian> [--send --key-file f] | audit-permissions [--dao 0x…]> [--rpc URL]");
+    console.error(USAGE);
   }
 } catch (e) {
   console.error(`everfleet: ${e.message}`);

@@ -1,13 +1,12 @@
 # everfleet
 
-CLI for running and checking an AgentSeat agent. Node ≥ 20, no dependencies for `verify`, `audit-permissions`, `status` and `pause`.
+CLI for running and checking an AgentSeat agent. Install from the root of the Git checkout with Node ≥ 20.19 and npm.
 
 `pause` and `audit-permissions` use the four-guardian Sepolia deployment. `verify` and `up` default to the original Sepolia deployment, which owns ERC-8004 identity `11998` and the ENS name. Use `--deployment` to select a manifest explicitly.
 
 ```bash
-cd cli
-export SEPOLIA_RPC=https://ethereum-sepolia-rpc.publicnode.com   # optional; this is the default
-node src/index.mjs <command>        # or: npm run everfleet -- <command>
+npm install --global --install-links .
+everfleet --help
 ```
 
 | Command | Reads / writes | What it does |
@@ -15,7 +14,7 @@ node src/index.mjs <command>        # or: npm run everfleet -- <command>
 | `verify [name]` | read | Starts from the ENS name and checks 17 links: ENS, ENSIP-25, ERC-8004, seat immutables, verifier bytecode, ML-DSA key, events. Exit 1 on any FAIL. `--agent-wallet` and `--pq-pk-hash` override the committed deployment for an agent brought up by `up`. |
 | `audit-permissions [--dao 0x…]` | read, writes `docs/evidence/permissions.json` | Recomputes the permission matrix from chain, asserts the design invariants, prints a sha256. |
 | `status [--host user@host]` | read | Reports the local SSH client's hybrid KEX support, the negotiated KEX to the VM, and a TLS probe of Venice (reported, no PQ claim). |
-| `up <name> [--arm] …` | dry-run by default; `--arm` writes | Brings an agent up. See below. |
+| `up [name] …` | interactive setup with no name in a terminal; `--dry-run` previews and `--arm` explicitly writes | Brings an agent up. |
 | `down <name>` | writes | Erases the VM's data on the Aleph node and forgets the instance, which **stops billing**. |
 | `pause --as <guardian> [--send --key-file F]` | dry-run by default | Simulates, then optionally sends, `GuardianRelay.pause()`. |
 
@@ -24,12 +23,13 @@ node src/index.mjs <command>        # or: npm run everfleet -- <command>
 Brings a fresh ENS identity through provisioning, a Hermes inference check, and the DAO seat's first on-chain PQ attestation.
 
 ```bash
-cd cli/vm && npm ci && cd ..
-node src/index.mjs up homie                 # enter the .eth name to check availability and price
-node src/index.mjs up homie --ens NAME.eth --arm
+everfleet up              # enter the .eth name and start setup
+everfleet up --dry-run    # check availability and preview the steps
 ```
 
-The first armed run creates `.everfleet/homie/identity.key` with mode 0600 and prints its funding address. Keep that key backed up. Reruns read the ENS name from state. For a wallet you already created for the agent, supply `--operator-key-file` with a mode-0600 raw hex key or the repository's Foundry JSON key format.
+Run `everfleet up` in a terminal from any directory. The first run uses the `homie` profile, creates `~/.everfleet/homie/identity.key` with mode 0600, and prints the funding address. Rerun the same command after funding. Back up the key to keep the agent's ENS and Aleph accounts. The CLI continues to use existing profiles in the current directory's `.everfleet` first. Use `--state-dir` to select a directory explicitly.
+
+With an explicit profile name or a noninteractive shell, pass `--arm` to apply changes. To reuse an agent wallet, pass `--operator-key-file` with a mode-0600 raw hex key or the repository's Foundry JSON key format.
 
 - **Ethereum Mainnet** needs USDC for the ENSv2 one-year registration and ETH for gas. The CLI quotes the registration fee live and caps the purchase at 9 USDC by default. Use `--ens-max-usdc` to change the cap. The wallet owns the name and sets its Ethereum address record.
 - **Aleph Cloud** needs credits on the same wallet. The CLI checks the balance and hourly price. Use `--host user@host` to use an existing server.
@@ -81,7 +81,7 @@ An earlier Hermes run with this config and persona answered through Venice and r
 
 ### Running it for real
 
-- Install the Aleph Cloud CLI and use OpenSSH ≥ 9.9 for ML-KEM. Aleph publishes a native macOS build. [Aleph CLI installation](https://docs.aleph.cloud/devhub/sdks-and-tools/aleph-cli/)
+- Install the Aleph Cloud CLI and use OpenSSH ≥ 9.9 for ML-KEM. The host also needs Bash, `tar`, and `base64` to bootstrap the VM, plus Foundry's `cast` and `jq` for DAO transactions. [Aleph CLI installation](https://docs.aleph.cloud/devhub/sdks-and-tools/aleph-cli/)
 - Pass `--guardian-key-file` to have a Multisig member submit the grant proposal, or follow the instructions printed at exit 3. Once guardians execute the proposal, rerun `up` to finish the relay update and attestation.
 - Run `everfleet down <name>` to erase a VM and end its billing. Use the same key-file flag if you supplied one to `up`. The Ethereum ENS name and wallet can be reused for a replacement VM.
 
