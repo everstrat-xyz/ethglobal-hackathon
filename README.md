@@ -170,6 +170,24 @@ The `.ts` helpers under `cli/scripts/` need Node ≥ 22.18 (`npm run test:script
 | [`docs/evidence/`](docs/evidence) | Transaction records, permission audit, rehearsal logs. |
 | [`docs/operator-notes.md`](docs/operator-notes.md) | Verified facts and the revision history, including the defects found in review. |
 
+## Pre-existing vs new
+
+Everhomie is a **Ship a Feature** entry: one new feature for an existing product, released as open source.
+
+**Before the hackathon (not in this repo).** Everstrat itself: the protocol contracts and governance on Ethereum mainnet ([`everstrat-xyz/contracts`](https://github.com/everstrat-xyz/contracts), [`everstrat-xyz/governance`](https://github.com/everstrat-xyz/governance)), and Everstrat's agent, which could only queue off-chain suggestions for humans. See [`docs/everstrat.md`](docs/everstrat.md).
+
+**New during the hackathon (this repo).** Everything here, from the first commit on 2026-12-05 (`320c554`): the contracts in `contracts/src/` other than `pq/`, the `everfleet` CLI in `cli/`, the `dao-liquidity-planner` skill in `skill/skills/`, the Everhomie flows in `frontend/`, and the Sepolia deployment, ENS name and ERC-8004 identity. `frontend/` was moved in from a separate repository on 2026-12-05 (`2f0a4e2`).
+
+**Third-party code, included unchanged.**
+
+| Path | Source | Licence |
+|---|---|---|
+| `skill/vendor/uniswap-ai/` | [`Uniswap/uniswap-ai`](https://github.com/Uniswap/uniswap-ai) at `989dbaf` | MIT |
+| `contracts/src/pq/` | ML-DSA-44 verifier from [`eth-act/ml-dsa-fv`](https://github.com/eth-act/ml-dsa-fv) | Apache-2.0 |
+| `contracts/lib/forge-std/` | [`foundry-rs/forge-std`](https://github.com/foundry-rs/forge-std) | MIT or Apache-2.0 |
+
+**AI assistance.** The team used AI coding assistants for code, docs and the automated pull request review ([`.github/workflows/code-review.yml`](.github/workflows/code-review.yml)). Commits authored as `Claude` or `Hermes Agent` were made by an agent directly.
+
 ## License
 
-Per directory: `skill/` MIT, `contracts/` MIT (the vendored verifier in `contracts/src/pq/` is Apache-2.0), `frontend/` see its `LICENSE`. There is no root licence file yet.
+MIT, copyright Everstrat contributors (root [`LICENSE`](LICENSE)), except the third-party code listed above, which keeps its own licence, and `frontend/`, which has its own MIT [`LICENSE`](frontend/LICENSE).
