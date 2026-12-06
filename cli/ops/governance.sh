@@ -20,8 +20,9 @@ set -euo pipefail
 export PATH=$HOME/.foundry/bin:$PATH
 
 RPC=${RPC:-https://ethereum-sepolia-rpc.publicnode.com}
-DEPLOYER_KEY_FILE=${DEPLOYER_KEY_FILE:-$HOME/.hermes/keys/sepolia-deployer.json}
-AGENT_KEY_FILE=${AGENT_KEY_FILE:-$HOME/.hermes/keys/agent-seat.json}
+DEPLOYER_KEY_FILE=${DEPLOYER_KEY_FILE:?set DEPLOYER_KEY_FILE to a guardian key file (Foundry JSON or bare 0x hex)}
+keyhex() { local f=$1; if head -c1 "$f" | grep -q "{"; then jq -r '.data[0].private_key' "$f"; else tr -d "[:space:]" < "$f"; fi; }
+AGENT_KEY_FILE=${AGENT_KEY_FILE:-}   # only for the legacy local-key flow; `everfleet up` uses AGENT_ADDRESS/AGENT_PQ_PK instead
 DRY=0; [[ " $* " == *" --dry-run "* ]] && DRY=1
 FROM_UNLOCKED=${FROM_UNLOCKED:-}   # fork rehearsal: send as this address with --unlocked
 
@@ -42,11 +43,16 @@ ACT_T='(address,uint256,bytes)[]'
 
 send() { # send <to> <sig> args...
   if [[ -n $FROM_UNLOCKED ]]; then cast send --rpc-url "$RPC" --from "$FROM_UNLOCKED" --unlocked --json "$@"
-  else cast send --rpc-url "$RPC" --private-key "$(jq -r '.data[0].private_key' "$DEPLOYER_KEY_FILE")" --json "$@"; fi
+  else cast send --rpc-url "$RPC" --private-key "$(keyhex "$DEPLOYER_KEY_FILE")" --json "$@"; fi
 }
-me() { if [[ -n $FROM_UNLOCKED ]]; then echo "$FROM_UNLOCKED"; else jq -r '.data[0].address // empty' "$DEPLOYER_KEY_FILE" 2>/dev/null || true; fi; }
-sender() { local a; a=$(me); [[ -n $a ]] && echo "$a" || cast wallet address --private-key "$(jq -r '.data[0].private_key' "$DEPLOYER_KEY_FILE")"; }
-topic1() { jq -r --arg a "${1,,}" '.logs[] | select((.address|ascii_downcase)==$a) | .topics[1]' | head -1; }
+me() { if [[ -n $FROM_UNLOCKED ]]; then echo "$FROM_UNLOCKED"; else true; fi; }
+sender() { local a; a=$(me); [[ -n $a ]] && echo "$a" || cast wallet address --private-key "$(keyhex "$DEPLOYER_KEY_FILE")"; }
+proposal_topic() {
+  local event; event=$(cast sig-event 'ProposalCreated(uint256,address,uint64,uint64,bytes,(address,uint256,bytes)[],uint256)')
+  jq -er --arg a "$1" --arg event "$event" '
+    first(.logs[] | select((.address | ascii_downcase) == ($a | ascii_downcase) and .topics[0] == $event) | .topics[1])
+  '
+}
 now() { cast block latest -f timestamp --rpc-url "$RPC"; }
 
 stages_calldata() {
@@ -67,14 +73,15 @@ cmd_repair() {
   echo "P1 dry-run: createProposal OK"
   [[ $DRY == 1 ]] && return
   send $MS "createProposal(bytes,$ACT_T,uint64,uint64,bytes)" "$meta" "$acts" 0 $((t + 7*86400)) "$params" > /tmp/everstrat-p1.json
-  id=$(cast to-dec "$(topic1 $MS < /tmp/everstrat-p1.json)")
   echo "P1 tx $(jq -r .transactionHash /tmp/everstrat-p1.json) status $(jq -r .status /tmp/everstrat-p1.json)"
+  id=$(proposal_topic "$MS" < /tmp/everstrat-p1.json)
+  id=$(cast to-dec "$id")
   echo "P1 multisig proposal id $id"
 }
 
 cmd_identity() {
   : "${NEW_SEAT:?set NEW_SEAT}"
-  local aw pkh node t d sig acts sub params id meta
+  local aw pkh node t d sig acts sub params id meta epoch deadline_utc
   if [[ -n ${AGENT_ADDRESS:-} ]]; then
     : "${AGENT_PQ_PK:?set AGENT_PQ_PK}" "${AGENT_CONSENT_CMD:?set AGENT_CONSENT_CMD}"
     aw=$AGENT_ADDRESS; pkh=$(cast keccak "$AGENT_PQ_PK")
@@ -84,6 +91,8 @@ cmd_identity() {
   fi
   node=$(cast namehash "$ENS_NAME")
   t=$(now); d=$((t + ${DEADLINE_IN:-10800}))
+  epoch=$(cast call --rpc-url "$RPC" "$NEW_SEAT" 'keyEpoch()(uint64)' | awk 'NR==1 {print $1}')
+  epoch=$((epoch + 1))
   local typed; typed=$(mktemp); chmod 600 "$typed"
   cat > "$typed" <<EOF
 {"types":{"EIP712Domain":[{"name":"name","type":"string"},{"name":"version","type":"string"},{"name":"chainId","type":"uint256"},{"name":"verifyingContract","type":"address"}],
@@ -100,7 +109,7 @@ EOF
   acts+="($DAO,0,$(cast calldata 'grant(address,address,bytes32)' $ASPP "$NEW_SEAT" "$CP")),"
   acts+="($DAO,0,$(cast calldata 'revoke(address,address,bytes32)' $OLD_SEAT $DAO "$SK")),"
   acts+="($DAO,0,$(cast calldata 'grant(address,address,bytes32)' "$NEW_SEAT" $DAO "$SK")),"
-  acts+="($NEW_SEAT,0,$(cast calldata 'setAgentKeys(uint256,bytes32,uint64)' $AGENT_ID "$pkh" 1)),"
+  acts+="($NEW_SEAT,0,$(cast calldata 'setAgentKeys(uint256,bytes32,uint64)' $AGENT_ID "$pkh" "$epoch")),"
   acts+="($NEW_SEAT,0,$(cast calldata 'setEnsNode(bytes32)' "$node")),"
   if [[ -n ${AGENT_ADDRESS:-} ]]; then
     # The agent's keys were generated in the VM, so the published ones must change with the seat:
@@ -111,6 +120,7 @@ EOF
     b64=$(node -e 'process.stdout.write(Buffer.from(process.argv[1].slice(2),"hex").toString("base64"))' "$AGENT_PQ_PK")
     calls="$(cast calldata 'setText(bytes,string,string)' "$name" agent.pq.pk "base64:$b64"),"
     calls+="$(cast calldata 'setText(bytes,string,string)' "$name" agent.pq.pkhash "$pkh"),"
+    calls+="$(cast calldata 'setText(bytes,string,string)' "$name" agent.pq.epoch "$epoch"),"
     calls+="$(cast calldata 'setAddress(bytes,uint256,bytes)' "$name" 60 "$aw")"
     acts+="($res,0,$(cast calldata 'multicall(bytes[])' "[$calls]")),"
   fi
@@ -120,14 +130,16 @@ EOF
   meta=0x$(printf '%s' "{\"title\":\"H1 agent identity + seat swap + PSP cleanup\",\"agentId\":$AGENT_ID,\"agentWallet\":\"$aw\",\"newSeat\":\"$NEW_SEAT\",\"pqPkHash\":\"$pkh\",\"ensNode\":\"$node\",\"walletSigDeadline\":$d}" | od -An -tx1 | tr -d ' \n')
   params="[[$(cast abi-encode 'f(uint256,bool,bool)' 0 false false)]]"
   echo "agentWallet $aw  pqPkHash $pkh  ensNode $node"
-  echo "8004 signature deadline $d ($(date -u -d @$d +%FT%TZ)); execute window [$((d-300)), $d]"
+  deadline_utc=$(date -u -r "$d" +%FT%TZ 2>/dev/null || date -u -d "@$d" +%FT%TZ)
+  echo "8004 signature deadline $d ($deadline_utc); execute window [$((d-300)), $d]"
   cast call --rpc-url "$RPC" --from "$(sender)" $HSPP "createProposal(bytes,$ACT_T,uint128,uint64,bytes[][])(uint256)" "$meta" "$acts" 0 0 "$params" >/dev/null
   echo "H1 dry-run: createProposal OK"
   [[ $DRY == 1 ]] && return
   send $HSPP "createProposal(bytes,$ACT_T,uint128,uint64,bytes[][])" "$meta" "$acts" 0 0 "$params" > /tmp/everstrat-h1.json
-  id=$(cast to-dec "$(topic1 $HSPP < /tmp/everstrat-h1.json)")
-  sub=$(cast to-dec "$(topic1 $MS < /tmp/everstrat-h1.json)")
   echo "H1 tx $(jq -r .transactionHash /tmp/everstrat-h1.json) status $(jq -r .status /tmp/everstrat-h1.json)"
+  id=$(proposal_topic "$HSPP" < /tmp/everstrat-h1.json)
+  sub=$(proposal_topic "$MS" < /tmp/everstrat-h1.json)
+  id=$(cast to-dec "$id"); sub=$(cast to-dec "$sub")
   echo "H1 humanSPP id $id"; echo "H1 multisig sub-proposal id $sub"
   echo "$d" > /tmp/everstrat-h1.deadline
 }

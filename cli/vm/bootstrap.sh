@@ -33,20 +33,39 @@ echo "keyd installed"
 fs=$(stat -f -c %T /run)
 [[ "$fs" == tmpfs ]] || { echo "/run is $fs, not tmpfs: refusing to hold keys here" >&2; exit 3; }
 
+export PATH="$HOME/.local/bin:$PATH"
+HERMES_HOME=/opt/hermes-home
+# Pinned to the commit the operator runs and tested (v0.22.5). The installer script itself is pinned by
+# checksum: if upstream changes it this stops, and the pin is reviewed and bumped here.
+HERMES_COMMIT=bf0203a794a07aac3ff764972ab9087baa4e4f4e
+HERMES_INSTALLER_SHA256=8d965a522cc93defb2690c3928591fb0a2a8b85e8ed727efe385cf868a89068a
 if ! need hermes; then
   curl -fsSL "$HERMES_INSTALL_URL" -o /tmp/hermes-install.sh
-  echo "hermes installer sha256 $(sha256sum /tmp/hermes-install.sh | cut -d' ' -f1)"   # recorded, not pinned
-  bash /tmp/hermes-install.sh
+  echo "$HERMES_INSTALLER_SHA256  /tmp/hermes-install.sh" | sha256sum -c - >/dev/null \
+    || { echo "hermes installer changed upstream (sha256 $(sha256sum /tmp/hermes-install.sh | cut -d' ' -f1)); review it, then bump HERMES_INSTALLER_SHA256" >&2; exit 4; }
+  bash /tmp/hermes-install.sh --non-interactive --commit "$HERMES_COMMIT" --hermes-home "$HERMES_HOME"
 fi
+need hermes || { echo "hermes not on PATH after install" >&2; exit 5; }
+echo "hermes $(hermes --version 2>&1 | head -1)"
 
-cat > /usr/local/bin/hermes-run <<'EOF'
+# The agent's identity, provider and skill. The Venice key is not here: hermes-run reads it from tmpfs.
+install -d -m 0700 "$HERMES_HOME" "$HERMES_HOME/skills"
+install -m 0600 /opt/keyd/hermes/config.yaml "$HERMES_HOME/config.yaml"
+install -m 0600 /opt/keyd/hermes/SOUL.md "$HERMES_HOME/SOUL.md"
+touch "$HERMES_HOME/.no-bundled-skills"
+rm -rf "$HERMES_HOME/skills/dao-liquidity-planner"
+cp -r /opt/keyd/dao-liquidity-planner "$HERMES_HOME/skills/dao-liquidity-planner"
+install -m 0644 /opt/keyd/dao.sepolia.json "$HERMES_HOME/skills/dao-liquidity-planner/dao.json"
+echo "hermes configured: provider custom (Venice), skill dao-liquidity-planner"
+
+cat > /usr/local/bin/hermes-run <<'LAUNCHER'
 #!/usr/bin/env bash
-# Start Hermes with the Venice key from tmpfs. Venice is an OpenAI-compatible endpoint.
+# Run Hermes as the Everhomie agent, with the Venice key from tmpfs (lost on reboot: rerun everfleet up).
 set -euo pipefail
-[[ -r /run/keyd/venice ]] || { echo "no Venice key in /run/keyd/venice (lost on reboot: rerun everfleet up)" >&2; exit 1; }
-export OPENAI_BASE_URL=https://api.venice.ai/api/v1
-OPENAI_API_KEY=$(cat /run/keyd/venice); export OPENAI_API_KEY
+[[ -r /run/keyd/venice ]] || { echo "no Venice key in /run/keyd/venice" >&2; exit 1; }
+export PATH="$HOME/.local/bin:$PATH" HERMES_HOME=/opt/hermes-home
+HERMES_CUSTOM_API_VENICE_AI_API_KEY=$(cat /run/keyd/venice); export HERMES_CUSTOM_API_VENICE_AI_API_KEY
 exec hermes "$@"
-EOF
+LAUNCHER
 chmod 0755 /usr/local/bin/hermes-run
 echo "bootstrap ok"

@@ -1,11 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import { pickKex, negotiatedKex, remote, sshArgs, KEX_MLKEM, KEX_SNTRUP } from "./ssh.mjs";
 import { up, EXIT } from "./index.mjs";
 import { readKey } from "./steps.mjs";
+import { DEFAULT_ENS_RPC } from "./ens.mjs";
+import { keccak256, selector } from "../chain.mjs";
 
 const verboseOk = (kex) => `debug1: kex: algorithm: ${kex}\ndebug1: kex: host key algorithm: ssh-ed25519\nAuthenticated to h`;
 const ctxFor = (spawn, kex = KEX_MLKEM) => ({ spawn, ssh: { kex, identity: "/id", knownHosts: "/kh" } });
@@ -42,27 +45,39 @@ test("remote: returns output and strips debug lines on success", () => {
 
 test("readKey accepts foundry JSON and bare hex, rejects anything else", () => {
   const d = mkdtempSync(join(tmpdir(), "key-")), hex = "0x" + "11".repeat(32);
-  writeFileSync(join(d, "a.json"), JSON.stringify({ data: [{ private_key: hex }] }));
-  writeFileSync(join(d, "b"), hex + "\n"); writeFileSync(join(d, "c"), "not a key");
+  writeFileSync(join(d, "a.json"), JSON.stringify({ data: [{ private_key: hex }] }), { mode: 0o600 });
+  writeFileSync(join(d, "b"), hex + "\n", { mode: 0o600 });
+  writeFileSync(join(d, "c"), "not a key", { mode: 0o600 });
+  writeFileSync(join(d, "d"), hex, { mode: 0o644 });
   assert.equal(Buffer.from(readKey(join(d, "a.json"))).toString("hex"), "11".repeat(32));
   assert.equal(Buffer.from(readKey(join(d, "b"))).toString("hex"), "11".repeat(32));
   assert.throws(() => readKey(join(d, "c")), /32-byte hex/);
+  assert.throws(() => readKey(join(d, "d")), /readable by group/);
 });
 
 // A stub JSON-RPC node, so preflight and idempotence checks run with no network.
-function stubRpc(handlers) {
+function stubRpc(handlers, ensHandlers = availableEns()) {
   const real = globalThis.fetch;
-  globalThis.fetch = async (_u, o) => {
+  globalThis.fetch = async (url, o) => {
     const { method, params, id } = JSON.parse(o.body);
-    const h = handlers[method];
+    const h = (url === DEFAULT_ENS_RPC ? ensHandlers : handlers)[method];
     return { json: async () => (h ? { jsonrpc: "2.0", id, result: typeof h === "function" ? h(params) : h } : { jsonrpc: "2.0", id, error: { message: `unstubbed ${method}` } }) };
   };
   return () => { globalThis.fetch = real; };
 }
 const DEPLOY = { chainId: 11155111, dao: "0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E", agentId: 11998, ensName: "homie.x.eth", identityRegistry: "0x8004A818BFB912233c491871b3d84c89A494BD9e", agentSeat: "0x" + "55".repeat(20), guardianRelay: "0x" + "66".repeat(20) };
 const word = (a) => "0x" + a.replace(/^0x/, "").toLowerCase().padStart(64, "0");
+const number = (n) => word(BigInt(n).toString(16));
+const OPERATOR = "0x" + "aa".repeat(20);
+const ENS = "everhomie-test.eth";
+const quote = () => number(8_000_021n) + number(0).slice(2);
+const availableEns = () => ({
+  eth_chainId: "0x1", eth_getBalance: "0x0",
+  eth_call: ([{ data }]) => data.startsWith(selector("isAvailable(string)")) ? number(1)
+    : data.startsWith(selector("getRegisterPrice(string,uint64,address)")) ? quote() : number(0),
+});
 
-test("dry-run: runs preflight only, writes nothing but the state file, makes no ssh/aleph/venice call", async () => {
+test("dry-run: checks availability and the plan without writing local state or calling the VM or Venice", async () => {
   const dir = mkdtempSync(join(tmpdir(), "up-")), calls = [], logs = [];
   const keyFile = join(dir, "op.json"), venice = join(dir, "venice.key");
   writeFileSync(keyFile, JSON.stringify({ data: [{ private_key: "0x" + "22".repeat(32) }] }), { mode: 0o600 });
@@ -70,28 +85,30 @@ test("dry-run: runs preflight only, writes nothing but the state file, makes no 
   const restore = stubRpc({ eth_chainId: "0xaa36a7", eth_getBalance: "0x" + (10n ** 18n).toString(16), eth_call: () => word(DEPLOY.dao) });
   try {
     const spawn = (cmd, args) => { calls.push(cmd); return cmd === "ssh" && args[0] === "-Q" ? { code: 0, stdout: `${KEX_MLKEM}\n`, stderr: "" } : { code: cmd === "which" ? 1 : 0, stdout: "", stderr: "OpenSSH_9.9p1" }; };
-    const code = await up({ name: "homie", opt: { "state-dir": dir, "operator-key-file": keyFile, "venice-key-file": venice, host: "root@h" }, deployment: DEPLOY, rpc: "http://stub", log: (l) => logs.push(l), spawn,
-      keydLib: { addressOf: () => "0x" + "aa".repeat(20) } });
+    const code = await up({ name: "homie", opt: { ens: ENS, "state-dir": dir, "operator-key-file": keyFile, "venice-key-file": venice, host: "root@h" }, deployment: DEPLOY, rpc: "http://stub", log: (l) => logs.push(l), spawn,
+      keydLib: { addressOf: () => OPERATOR, feeCaps: async () => ({ maxFeePerGas: 1n }) } });
     assert.equal(code, EXIT.ok, logs.join("\n"));
     assert.ok(logs.some((l) => /dry-run/.test(l)) && logs.some((l) => /would run: agent VM/.test(l)));
     assert.deepEqual([...new Set(calls)].sort(), ["ssh", "which"]); // only `ssh -Q kex`, `ssh -V`, `which aleph`
-    assert.ok(!existsSync(join(dir, "homie", "id_ed25519")), "dry-run must not generate the ssh key");
+    assert.match(logs.join("\n"), /is available — 8\.000021 USDC/);
+    assert.ok(!existsSync(join(dir, "homie")), "dry-run must not create state");
   } finally { restore(); }
 });
 
-test("preflight fails closed: unfunded operator, group-readable key file, client without ML-KEM", async () => {
+test("preflight fails closed when the SSH client lacks ML-KEM", async () => {
   const dir = mkdtempSync(join(tmpdir(), "up-")), logs = [];
   const keyFile = join(dir, "op.json"), venice = join(dir, "venice.key");
   writeFileSync(keyFile, JSON.stringify({ data: [{ private_key: "0x" + "22".repeat(32) }] }), { mode: 0o600 });
   writeFileSync(venice, "sk-test", { mode: 0o644 });
-  const restore = stubRpc({ eth_chainId: "0xaa36a7", eth_getBalance: "0x0", eth_call: () => word(DEPLOY.dao) });
+  const restore = stubRpc({ eth_chainId: "0xaa36a7", eth_getBalance: "0x0", eth_call: () => word(DEPLOY.dao),
+    eth_getBlockByNumber: () => ({ baseFeePerGas: "0x1" }), eth_maxPriorityFeePerGas: "0x1" });
   try {
     const spawn = (cmd, args) => (args[0] === "-Q" ? { code: 0, stdout: `${KEX_SNTRUP}\n`, stderr: "" } : { code: 1, stdout: "", stderr: "" });
-    const code = await up({ name: "homie", opt: { "state-dir": dir, "operator-key-file": keyFile, "venice-key-file": venice, host: "root@h" }, deployment: DEPLOY, rpc: "http://stub", log: (l) => logs.push(l), spawn,
+    const code = await up({ name: "homie", opt: { ens: ENS, "state-dir": dir, "operator-key-file": keyFile, "venice-key-file": venice, host: "root@h" }, deployment: DEPLOY, rpc: "http://stub", log: (l) => logs.push(l), spawn,
       keydLib: { addressOf: () => "0x" + "aa".repeat(20) } });
     const out = logs.join("\n");
     assert.equal(code, EXIT.failed);
-    assert.match(out, /FAIL operator funded/); assert.match(out, /FAIL ssh hybrid KEX/); assert.match(out, /FAIL venice key file — .*readable by group/);
+    assert.match(out, /FAIL ssh hybrid KEX/);
   } finally { restore(); }
 });
 
@@ -106,9 +123,285 @@ test("Venice key travels on stdin only: never in argv, state or logs", async () 
   writeFileSync(keyFile, SECRET + "\n", { mode: 0o600 });
   const seen = [], logs = [];
   const spawn = (cmd, args, o = {}) => { seen.push({ cmd, args, input: o.input }); return { code: 0, stdout: args.join(" ").includes("curl") ? "200" : "", stderr: `debug1: kex: algorithm: ${KEX_MLKEM}` }; };
-  const ctx = { spawn, log: (l) => logs.push(l), opt: { "venice-key-file": keyFile }, state: { host: "root@h" }, ssh: { kex: KEX_MLKEM, identity: "/id", knownHosts: "/kh" } };
+  const ctx = { spawn, log: (l) => logs.push(l), opt: { "venice-key-file": keyFile }, veniceKey: SECRET, state: { host: "root@h" }, ssh: { kex: KEX_MLKEM, identity: "/id", knownHosts: "/kh" } };
   await steps.find((s) => s.id === "venice").run(ctx);
   assert.ok(seen.some((c) => c.input === SECRET), "key is sent as stdin");
   assert.ok(!seen.some((c) => c.args.join(" ").includes(SECRET)), "key must not appear in any argv");
   assert.ok(!JSON.stringify(ctx.state).includes(SECRET) && !logs.join().includes(SECRET));
+});
+
+// ── Aleph provisioning (fake `aleph` CLI) ────────────────────────────────────────────────────
+const HASH = "ab".repeat(32);
+function fakeAleph({ showAfter = 2 } = {}) {
+  const calls = []; let shows = 0;
+  const spawn = (cmd, args, o = {}) => {
+    calls.push({ cmd, args, env: o.env });
+    if (cmd === "ssh-keygen") { writeFileSync(args[args.indexOf("-f") + 1] + ".pub", "ssh-ed25519 AAAA test\n"); return { code: 0, stdout: "", stderr: "" }; }
+    if (cmd !== "aleph") return { code: 1, stdout: "", stderr: "" };
+    const [, sub] = args;
+    if (sub === "price") return { code: 0, stdout: "1vcpu-2gb: 3 credits/h\n", stderr: "" };
+    if (sub === "create") return { code: 0, stdout: JSON.stringify({ item_hash: HASH }), stderr: "" };
+    if (sub === "start") return { code: 0, stdout: "{}", stderr: "" };
+    if (sub === "show") return { code: 0, stdout: ++shows >= showAfter ? JSON.stringify({ networking: { ipv6: "2a01:240:ad00:2100:3:ab:cd:1" } }) : "{}", stderr: "" };
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  return { spawn, calls };
+}
+const OPKEY = Uint8Array.from(Buffer.from("22".repeat(32), "hex"));
+const vmCtx = (spawn, over = {}) => {
+  const dir = mkdtempSync(join(tmpdir(), "vm-"));
+  return { spawn, log: () => {}, sleep: async () => {}, opt: {}, name: "homie", dir, state: {}, operatorKey: OPKEY,
+    ssh: { kex: KEX_MLKEM, identity: join(dir, "id_ed25519"), knownHosts: join(dir, "kh") }, ...over };
+};
+
+test("vm step: creates the instance, starts it, polls for the IPv6; the key is in env, not argv", async () => {
+  const { steps } = await import("./steps.mjs");
+  const f = fakeAleph(), ctx = vmCtx(f.spawn);
+  await steps.find((s) => s.id === "vm").run(ctx);
+  assert.equal(ctx.state.vmId, HASH);
+  assert.equal(ctx.state.host, "root@2a01:240:ad00:2100:3:ab:cd:1");
+  const subs = f.calls.filter((c) => c.cmd === "aleph").map((c) => c.args[1]);
+  assert.deepEqual(subs.slice(0, 2), ["create", "start"]);
+  assert.ok(subs.filter((s) => s === "show").length >= 2, "polled until the address appeared");
+  const keyHex = "22".repeat(32);
+  for (const c of f.calls.filter((c) => ["create", "start"].includes(c.args[1]))) {
+    assert.ok(!c.args.join(" ").includes(keyHex), "operator key must not be in argv");
+    assert.equal(c.env.ALEPH_PRIVATE_KEY, "0x" + keyHex);
+    assert.deepEqual(c.args.slice(-2), ["--chain", "eth"]);
+  }
+  assert.ok(f.calls.filter((c) => c.args[1] === "show").every((c) => !c.env));
+  assert.ok(f.calls.find((c) => c.args?.[1] === "create").args.includes("ubuntu26"));
+});
+
+test("vm step: resumes without paying twice, and reports a VM that never gets an address", async () => {
+  const { steps } = await import("./steps.mjs");
+  const f = fakeAleph({ showAfter: 9999 }), ctx = vmCtx(f.spawn, { state: { vmId: HASH }, opt: { "vm-wait": 3 } });
+  await assert.rejects(steps.find((s) => s.id === "vm").run(ctx), /no guest IP yet; rerun/);
+  assert.ok(!f.calls.some((c) => c.args?.[1] === "create"), "an existing instance must not be created again");
+});
+
+test("down: erases the VM data, then forgets the instance, then clears state", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "down-")), logs = [];
+  const sd = join(dir, "homie"); (await import("node:fs")).mkdirSync(sd);
+  writeFileSync(join(sd, "state.json"), JSON.stringify({ vmId: HASH, host: "root@h", agent: { agentWallet: "0x1" }, operatorWallet: OPERATOR, operatorEns: ENS }));
+  const calls = [];
+  const spawn = (cmd, args, o) => { calls.push({ args, env: o?.env }); return { code: 0, stdout: "", stderr: "" }; };
+  const { down } = await import("./index.mjs");
+  const code = await down({ name: "homie", opt: { "state-dir": dir, "operator-key-file": "x" }, log: (l) => logs.push(l), spawn, readKeyFile: () => OPKEY, keydLib: { addressOf: () => OPERATOR } });
+  assert.equal(code, EXIT.ok, logs.join("\n"));
+  assert.deepEqual(calls.map((c) => c.args[1]), ["erase", "delete"]);
+  assert.ok(calls[1].args.includes("--yes"));
+  const st = JSON.parse(readFileSync(join(sd, "state.json"), "utf8"));
+  assert.deepEqual(st, { operatorWallet: OPERATOR, operatorEns: ENS }, "VM fields cleared, durable identity kept");
+});
+
+test("down: stops (and keeps state) if the erase fails, so billing is not silently left running", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "down-")), sd = join(dir, "homie");
+  (await import("node:fs")).mkdirSync(sd); writeFileSync(join(sd, "state.json"), JSON.stringify({ vmId: HASH }));
+  const { down } = await import("./index.mjs"); const calls = [];
+  const code = await down({ name: "homie", opt: { "state-dir": dir }, log: () => {}, readKeyFile: () => OPKEY, spawn: (c, a) => { calls.push(a[1]); return { code: 1, stdout: "", stderr: "boom" }; } });
+  assert.equal(code, EXIT.failed); assert.deepEqual(calls, ["erase"]);
+  assert.equal(JSON.parse(readFileSync(join(sd, "state.json"), "utf8")).vmId, HASH);
+});
+
+test("first armed run keeps the same 0600 identity wallet while waiting for funds", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "up-")), logs = [];
+  const restore = stubRpc({ eth_chainId: "0xaa36a7", eth_getBalance: "0x0", eth_call: () => word(DEPLOY.dao),
+    eth_getBlockByNumber: () => ({ baseFeePerGas: "0x1" }), eth_maxPriorityFeePerGas: "0x1" });
+  const spawn = (cmd, args) => ({ code: 0, stdout: cmd === "ssh" && args[0] === "-Q" ? `${KEX_MLKEM}\n` : "", stderr: "OpenSSH_9.9" });
+  const options = { name: "homie", opt: { arm: true, ens: ENS, "state-dir": dir, host: "root@h" }, deployment: DEPLOY, rpc: "http://stub", log: (l) => logs.push(l), spawn };
+  try {
+    assert.equal(await up(options), EXIT.pending, logs.join("\n"));
+    const identity = join(dir, "homie", "identity.key");
+    const key = readFileSync(identity, "utf8");
+    assert.equal(statSync(identity).mode & 0o777, 0o600);
+    const state = readFileSync(join(dir, "homie", "state.json"), "utf8");
+    assert.match(state, /"operatorWallet": "0x[\da-f]{40}"/);
+    assert.doesNotMatch(state, new RegExp(key.trim()));
+    assert.match(logs.join("\n"), /8\.000021 USDC.*Ethereum Mainnet/);
+    delete options.opt.ens;
+    assert.equal(await up(options), EXIT.pending, logs.join("\n"));
+    assert.equal(readFileSync(identity, "utf8"), key);
+    options.opt.ens = "different-agent.eth";
+    assert.equal(await up(options), EXIT.failed);
+    assert.match(logs.join("\n"), /state belongs to everhomie-test.eth/);
+  } finally { restore(); }
+});
+
+test("a taken name cannot create a wallet or reach a provider", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "up-")), logs = [];
+  const restore = stubRpc({ eth_chainId: "0xaa36a7", eth_call: () => word(DEPLOY.dao) }, {
+    eth_chainId: "0x1", eth_call: () => number(0),
+  });
+  const spawn = (cmd, args) => ({ code: 0, stdout: cmd === "ssh" && args[0] === "-Q" ? `${KEX_MLKEM}\n` : "", stderr: "OpenSSH_9.9" });
+  try {
+    const code = await up({ name: "homie", opt: { arm: true, ens: ENS, "state-dir": dir, host: "root@h" },
+      deployment: DEPLOY, rpc: "http://stub", log: (l) => logs.push(l), spawn });
+    assert.equal(code, EXIT.failed);
+    assert.match(logs.join("\n"), /is unavailable/);
+    assert.ok(!existsSync(join(dir, "homie", "identity.key")));
+  } finally { restore(); }
+});
+
+test("Venice prompt hides input and restores terminal mode", async () => {
+  const { promptVeniceKey } = await import("./secrets.mjs");
+  const input = new PassThrough();
+  input.isTTY = true;
+  const modes = [];
+  input.setRawMode = (mode) => modes.push(mode);
+  let output = "";
+  const result = promptVeniceKey(input, { write: (text) => { output += text; } });
+  input.write("key-x\u007fy\n");
+  assert.equal(await result, "key-y");
+  assert.deepEqual(modes, [true, false]);
+  assert.match(output, /hidden input/);
+  assert.doesNotMatch(output, /key-y/);
+});
+
+test("Venice preflight rejects a user key without inference access before the VM step", async () => {
+  const { prepareVenice } = await import("./secrets.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "venice-"));
+  const file = join(dir, "venice");
+  writeFileSync(file, "provided-key", { mode: 0o600 });
+  const ctx = { arm: true, opt: { "venice-key-file": file }, fetch: async () => ({
+    ok: true, json: async () => ({ data: { accessPermitted: false } }),
+  }) };
+  await assert.rejects(prepareVenice(ctx), /did not report inference access/);
+  assert.equal(ctx.veniceKey, undefined);
+});
+
+test("full up resumes after governance with the same ENS, Aleph VM and user-supplied Venice key", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "up-")), logs = [];
+  const keyFile = join(dir, "identity.key");
+  writeFileSync(keyFile, "0x" + "22".repeat(32), { mode: 0o600 });
+  const { addressOf } = await import("../../vm/keyd.mjs");
+  const operator = addressOf(OPKEY);
+  const vmWallet = "0x" + "bb".repeat(20);
+  const pqPk = "0x" + "cc".repeat(1312);
+  const agent = { agentWallet: vmWallet, pqPk, pqPkHash: keccak256(pqPk) };
+  const fakeKey = "inference-fixture";
+  const veniceFile = join(dir, "venice.key");
+  writeFileSync(veniceFile, fakeKey + "\n", { mode: 0o600 });
+  let registered = false, commitmentAt = 0n, approved = false, finishedGovernance = false, relayWallet = number(0);
+  let now = 1000n, probes = 0, creates = 0, installedKey, sentFloat = false, verified = false, addressSet = false;
+  const restore = stubRpc({
+    eth_chainId: "0xaa36a7", eth_getBalance: ([address]) => address !== vmWallet || sentFloat ? "0x16345785d8a0000" : "0x0",
+    eth_getBlockByNumber: () => ({ timestamp: "0x1000" }), eth_getLogs: [],
+    eth_getTransactionReceipt: () => ({
+      logs: [{ address: DEPLOY.agentSeat, topics: [keccak256("PQAttested(address,bytes32,bytes32)"), word(vmWallet), keccak256("everfleet arm-check v1")] }],
+    }),
+    eth_call: ([{ data }]) => {
+      const responses = {
+        "ownerOf(uint256)": word(DEPLOY.dao), "agentId()": number(finishedGovernance ? DEPLOY.agentId : 0),
+        "pqPkHash()": finishedGovernance ? agent.pqPkHash : number(0),
+        "getAgentWallet(uint256)": finishedGovernance ? word(vmWallet) : number(0),
+        "agentWallet()": relayWallet, "setAgentWallet(address)": "0x", "paused()": number(0), "attestPQ(bytes32,bytes,uint64)": number(1),
+      };
+      return Object.entries(responses).find(([s]) => data.startsWith(selector(s)))?.[1];
+    },
+  }, {
+    eth_chainId: "0x1", eth_getBalance: "0x10000000",
+    eth_getCode: "0x",
+    eth_getBlockByNumber: () => ({ timestamp: "0x" + now.toString(16) }),
+    eth_call: ([{ data }]) => {
+      const responses = {
+        "isAvailable(string)": number(registered ? 0 : 1), "getOwner(uint256)": word(operator),
+        "getRegisterPrice(string,uint64,address)": quote(), "balanceOf(address)": number(9_000_000),
+        "makeCommitment(string,address,bytes32,address,address,uint64,bytes32)": number(999),
+        "commitmentAt(bytes32)": number(commitmentAt), "MIN_COMMITMENT_AGE()": number(60),
+        "MAX_COMMITMENT_AGE()": number(86_400), "allowance(address,address)": number(approved ? 9_000_000 : 0),
+        "predictProxyAddress(address,uint256)": word("dd".repeat(20)),
+        "resolve(bytes,bytes)": number(64) + word("dd".repeat(20)).slice(2)
+          + number(32).slice(2) + (addressSet ? word(operator) : number(0)).slice(2),
+      };
+      return Object.entries(responses).find(([s]) => data.startsWith(selector(s)))?.[1];
+    },
+  });
+  const ok = (stdout = "", stderr = "") => ({ code: 0, stdout, stderr });
+  const no = () => ({ code: 1, stdout: "", stderr: verboseOk(KEX_MLKEM) });
+  const spawn = (cmd, args, opts) => {
+    const [, action] = args;
+    if (cmd === "ssh" && args[0] === "-Q") return ok(KEX_MLKEM);
+    if (cmd === "ssh" && args[0] === "-V") return ok("", "OpenSSH_10.5");
+    if (cmd === "which") return ok();
+    if (cmd === "aleph") {
+      if (action === "price") return ok('{"total_credits_per_hour":14250}');
+      if (action === "balance") { assert.equal(args[2], operator); return ok('{"credits":100000}'); }
+      if (action === "create") {
+        creates++;
+        assert.equal(addressOf(readKey(keyFile)), operator);
+        assert.equal(opts.env.ALEPH_PRIVATE_KEY, "0x" + Buffer.from(OPKEY).toString("hex"));
+        return ok(JSON.stringify({ item_hash: HASH }));
+      }
+      if (action === "start") return ok();
+      if (action === "show") return ok('{"networking":{"ipv6":"2001:db8::1"}}');
+    }
+    if (cmd === "ssh-keygen" && args[0] === "-q") {
+      writeFileSync(join(dir, "homie", "id_ed25519"), "test");
+      return ok();
+    }
+    if (cmd === "ssh-keygen") return ok("256 SHA256:fixture root (ED25519)");
+    if (cmd === "ssh-keyscan") return ok("2001:db8::1 ssh-ed25519 TEST\n");
+    if (cmd === "bash" && args[0] === "-o") return ok("archive");
+    if (cmd === "bash" && action === "identity") return ok("H1 humanSPP id 19\nH1 multisig sub-proposal id 20");
+    if (cmd === "ssh") {
+      const command = args.at(-1), done = (output = "") => ok(output, verboseOk(KEX_MLKEM));
+      if (command.includes("test -x")) return no();
+      if (command.includes("keyd init")) return done(JSON.stringify(agent));
+      if (command.includes("cmp -s")) return installedKey === opts.input ? done() : no();
+      if (command.includes("mktemp /run/keyd/venice")) { installedKey = opts.input; return done(); }
+      if (command.includes("hermes-run chat")) return done("READY");
+      if (command.includes("keyd pq-sign")) return done('{"pkSigMsg":"0x01"}');
+      if (command.includes("keyd send")) {
+        assert.match(command, / 16000000$/);
+        return done('{"hash":"0x123","status":"success","gasUsed":"13000000"}');
+      }
+      return done();
+    }
+    assert.fail(`unexpected process ${cmd}: ${args}`);
+  };
+  const keydLib = {
+    addressOf, feeCaps: async () => ({ maxFeePerGas: 1_000_000_000n }), sendWith: async (_key, to, data, _rpc, value) => {
+      const tx = data.slice(0, 10);
+      if (tx === selector("commit(bytes32)")) commitmentAt = now;
+      else if (tx === selector("approve(address,uint256)")) approved = true;
+      else if (tx === selector("register(string,address,bytes32,address,address,uint64,address,bytes32)")) {
+        assert.ok(approved && now >= commitmentAt + 60n);
+        registered = true;
+      } else if (tx === selector("deployProxy(address,uint256,bytes)")) {
+        assert.ok(approved);
+      } else if (tx === selector("setAddress(bytes,uint256,bytes)")) {
+        assert.ok(registered);
+        addressSet = true;
+      } else if (tx === selector("setAgentWallet(address)")) relayWallet = word(vmWallet);
+      else if (to === vmWallet) {
+        assert.equal(value, 16_000_000_000_000_000n);
+        sentFloat = true;
+      }
+      else assert.fail(`unexpected transaction ${tx}`);
+      return { status: "success", hash: "0x123" };
+    },
+  };
+  const fetch = async (url, opts) => {
+    probes++;
+    assert.ok(addressSet);
+    assert.match(url, /\/api_keys\/rate_limits$/);
+    assert.equal(opts.headers.authorization, `Bearer ${fakeKey}`);
+    return { ok: true, status: 200, json: async () => ({ data: { accessPermitted: true } }) };
+  };
+  const options = { name: "homie", opt: { arm: true, ens: ENS, "operator-key-file": keyFile, "guardian-key-file": keyFile, "venice-key-file": veniceFile, "state-dir": dir, fetch, sleep: async () => { now += 60n; } },
+    deployment: DEPLOY, rpc: "http://stub", log: (l) => logs.push(l), spawn, keydLib,
+    verify: async (actual) => { assert.deepEqual(actual, agent); verified = true; return EXIT.ok; } };
+  try {
+    assert.equal(await up(options), EXIT.pending, logs.join("\n"));
+    assert.match(logs.join("\n"), /proposal created \(humanSPP 19/);
+    finishedGovernance = true;
+    assert.equal(await up(options), EXIT.ok, logs.join("\n"));
+    assert.equal(probes, 2);
+    assert.equal(creates, 1);
+    assert.ok(registered && sentFloat && verified);
+    assert.equal(installedKey, fakeKey);
+    const state = readFileSync(join(dir, "homie", "state.json"), "utf8");
+    assert.doesNotMatch(state, /inference-fixture/);
+  } finally { restore(); }
 });

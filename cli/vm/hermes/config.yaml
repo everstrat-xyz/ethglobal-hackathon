@@ -1,0 +1,12 @@
+# Hermes config for an Everhomie agent VM. Written to $HERMES_HOME/config.yaml by bootstrap.sh.
+# The Venice key is NOT here: it is read from the environment (HERMES_CUSTOM_API_VENICE_AI_API_KEY),
+# which hermes-run loads from /run/keyd/venice (tmpfs).
+model:
+  default: "deepseek-v4-1-flash-1017-uncensored"
+  provider: "custom"
+  base_url: "https://api.venice.ai/api/v1"
+custom_providers:
+  - name: Api.venice.ai
+    base_url: https://api.venice.ai/api/v1
+    key_env: HERMES_CUSTOM_API_VENICE_AI_API_KEY
+    model: deepseek-v4-1-flash-1017-uncensored

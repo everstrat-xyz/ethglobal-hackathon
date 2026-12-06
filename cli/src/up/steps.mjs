@@ -6,41 +6,42 @@
 //
 // A step returns nothing on success, or throws. `pending(msg)` stops the run cleanly (exit 3) when the next
 // move belongs to humans (the DAO proposal), not to this tool.
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { isIP } from "node:net";
 import { join, resolve } from "node:path";
 import { keccak256, encodeStatic, selector, decodeAddress, decodeUint, decodeWord, sameAddr, strip, word } from "../chain.mjs";
 import { KEX_MLKEM, pickKex, remote, ok } from "./ssh.mjs";
 
+import { prepareVenice, readKey, VENICE_KEY_PROBE } from "./secrets.mjs";
+import { planEns, registerEns } from "./ens.mjs";
+export { readKey } from "./secrets.mjs";
 export class Pending extends Error {}
 export const pending = (msg) => { throw new Pending(msg); };
 
 const HERE = import.meta.dirname;
 const VM_DIR = resolve(HERE, "../../vm");
 const GOVERNANCE = resolve(HERE, "../../ops/governance.sh");
+const SKILL_DIR = resolve(HERE, "../../../skill");
 export const ARM_CHECK_DIGEST = keccak256("everfleet arm-check v1");
+const ATTEST_EVENT = keccak256("PQAttested(address,bytes32,bytes32)");
+const ATTEST_GAS = 16_000_000n;
 
 const ethToWei = (s) => BigInt(Math.round(Number(s) * 1e9)) * 10n ** 9n;
 const fmtEth = (wei) => (Number(wei) / 1e18).toFixed(4);
 
-/** Foundry key file (`.data[0].private_key`) or a bare 0x hex file. Returns Uint8Array. */
-export function readKey(path) {
-  const raw = readFileSync(path, "utf8").trim();
-  const hex = raw.startsWith("{") ? JSON.parse(raw).data[0].private_key : raw;
-  if (!/^0x[0-9a-fA-F]{64}$/.test(hex)) throw new Error(`${path}: not a 32-byte hex private key`);
-  return Uint8Array.from(Buffer.from(hex.slice(2), "hex"));
-}
-
-function keyFileProblem(path, what) {
-  if (!path) return `${what} not given`;
-  if (!existsSync(path)) return `${what} ${path} does not exist`;
-  const st = statSync(path);
-  if (st.size === 0) return `${what} ${path} is empty`;
-  if (st.mode & 0o077) return `${what} ${path} is readable by group/other (chmod 600)`;
-  return null;
-}
-
 const rd = (ctx, to, sig, ...a) => ctx.c.call(to, encodeStatic(sig, ...a));
 const balanceOf = async (ctx, a) => BigInt(await ctx.c.rpc("eth_getBalance", [a, "latest"]));
+/** Child env for `aleph`: the operator key reaches it through the environment, never argv. */
+export function alephSign(spawn, key, args) {
+  const secret = Buffer.from(key).toString("hex");
+  const r = spawn("aleph", [...args, "--chain", "eth"], {
+    env: { ...process.env, ALEPH_PRIVATE_KEY: "0x" + secret }, timeout: 300000,
+  });
+  const redact = (s) => s.replace(new RegExp(`(?:0x)?${secret}`, "ig"), "[redacted]");
+  return { ...r, stdout: redact(r.stdout), stderr: redact(r.stderr) };
+}
+const alephRead = (ctx, args) => ctx.spawn("aleph", args, { timeout: 20000 });
 const hasVm = (ctx) => !!ctx.state.host;
 const target = (ctx) => ctx.state.host;
 const R = (ctx, cmd, o) => remote(ctx, target(ctx), cmd, o);
@@ -57,7 +58,7 @@ async function seatBound(ctx) {
 
 export const steps = [
   {
-    id: "preflight", title: "preflight: chain, funded operator wallet, PQ-capable ssh, Venice key file", always: true,
+    id: "preflight", title: "preflight: DAO, ENS identity wallet, provider funding and hybrid SSH", always: true,
     async run(ctx) {
       const { opt, d } = ctx, fails = [];
       const check = (name, pass, detail) => { ctx.log(`    ${pass ? "ok  " : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`); if (!pass) fails.push(name); };
@@ -65,32 +66,78 @@ export const steps = [
       const chainId = Number(BigInt(await ctx.c.rpc("eth_chainId", [])));
       check("rpc chain id", chainId === d.chainId, `${chainId}, deployment says ${d.chainId}`);
 
-      const keyProblem = keyFileProblem(opt["operator-key-file"], "--operator-key-file");
-      check("operator key file", !keyProblem, keyProblem ?? opt["operator-key-file"]);
-      if (!keyProblem) {
-        ctx.operatorKey = readKey(opt["operator-key-file"]);
-        const { addressOf } = await ctx.keydLib();
-        ctx.operator = addressOf(ctx.operatorKey);
-        const bal = await balanceOf(ctx, ctx.operator);
-        ctx.need = ctx.floatWei + ethToWei("0.01");
-        check("operator funded", bal >= ctx.need, `${ctx.operator} holds ${fmtEth(bal)} ETH, needs ≥ ${fmtEth(ctx.need)} (gas float ${fmtEth(ctx.floatWei)} + fees)`);
-      }
-
       const q = ctx.spawn("ssh", ["-Q", "kex"]);
       const kex = pickKex(q.stdout, { kex: opt.kex, allowSntrup: !!opt["allow-sntrup"] });
       check("ssh hybrid KEX", !!kex, kex ? `${kex} (client ${ctx.spawn("ssh", ["-V"]).stderr.trim().split(",")[0]})`
         : `client lacks ${opt.kex ?? KEX_MLKEM}; needs OpenSSH ≥ 9.9, or pass --allow-sntrup to accept sntrup761x25519 (hybrid, not ML-KEM)`);
       if (kex) ctx.ssh.kex = kex;
 
-      const vp = keyFileProblem(opt["venice-key-file"], "--venice-key-file");
-      check("venice key file", !vp, vp ?? opt["venice-key-file"]);
-
       const aleph = ctx.spawn("which", ["aleph"]).code === 0;
       check("vm source", !!opt.host || hasVm(ctx) || aleph, opt.host ? `existing VM ${opt.host} (--host)` : hasVm(ctx) ? `VM ${target(ctx)} from state` : aleph ? "aleph CLI found" : "no --host and no aleph CLI: nothing can create a VM");
 
       const owner = decodeAddress(await rd(ctx, d.identityRegistry, "ownerOf(uint256)", BigInt(d.agentId)));
       check("8004 identity owned by DAO", sameAddr(owner, d.dao), `agentId ${d.agentId} owner ${owner}`);
-      if (fails.length) throw new Error(`preflight failed: ${fails.join("; ")}`);
+      const plan = await planEns(ctx);
+      const path = opt["operator-key-file"] ?? join(ctx.dir, "identity.key");
+      const existing = opt["operator-key-file"] !== undefined || existsSync(path);
+      if (ctx.state.operatorWallet && !existing) throw new Error(`supply the existing key for ${ctx.state.operatorWallet} with --operator-key-file`);
+      if (!plan.available && !existing) throw new Error(`${plan.name} is unavailable; choose a name you can register`);
+      if (ctx.state.vmId && !ctx.state.operatorWallet && !opt["operator-key-file"]) {
+        throw new Error("this is a legacy Aleph instance; supply its original --operator-key-file or use a new local agent name");
+      }
+      if (fails.length) throw new Error(`preflight failed: ${fails.join(", ")}`);
+      if (!existing && !ctx.arm) {
+        ctx.log(`    would create the permanent wallet for ${plan.name} at ${path} and register the name`);
+        return;
+      }
+      const { addressOf, newWalletKey, feeCaps } = await ctx.keydLib();
+      if (!existing) {
+        writeFileSync(path, "0x" + Buffer.from(newWalletKey()).toString("hex") + "\n", { mode: 0o600, flag: "wx" });
+      }
+      ctx.operatorKey = readKey(path);
+      ctx.operator = addressOf(ctx.operatorKey);
+      ctx.operatorEns = plan.name;
+      if (ctx.state.operatorWallet && !sameAddr(ctx.state.operatorWallet, ctx.operator)) {
+        throw new Error(`state belongs to wallet ${ctx.state.operatorWallet}; supply its original key file`);
+      }
+      if (!plan.available && !sameAddr(plan.owner, ctx.operator)) throw new Error(`${plan.name} is unavailable and is owned by a different wallet`);
+      if (ctx.state.vmId && !ctx.state.operatorWallet) {
+        const info = JSON.parse(ok(alephRead(ctx, ["instance", "show", ctx.state.vmId, "--json"]), "Aleph ownership check").stdout);
+        if (!sameAddr(info.identity?.owner, ctx.operator) || !sameAddr(info.identity?.sender, ctx.operator)) {
+          throw new Error(`legacy Aleph instance ${ctx.state.vmId} belongs to a different wallet`);
+        }
+      }
+      ctx.log(`    identity wallet ${ctx.operatorEns} — ${ctx.operator}, key file ${path}`);
+      if (ctx.arm) {
+        ctx.state.operatorWallet = ctx.operator;
+        ctx.state.operatorEns = ctx.operatorEns;
+        ctx.save();
+      }
+      const bal = await balanceOf(ctx, ctx.operator);
+      const agentBalance = ctx.state.agent ? await balanceOf(ctx, ctx.state.agent.agentWallet) : 0n;
+      const { maxFeePerGas } = await feeCaps(ctx.c.rpc);
+      const attestReserve = ATTEST_GAS * maxFeePerGas;
+      ctx.fundWei = attestReserve > ctx.floatWei ? attestReserve : ctx.floatWei;
+      const need = (agentBalance < ctx.fundWei ? ctx.fundWei - agentBalance : 0n) + ethToWei("0.005");
+      const waiting = [];
+      if (bal < need) waiting.push(`add at least ${fmtEth(need - bal)} Sepolia ETH for gas and the VM wallet's float`);
+      if (!opt.host && !hasVm(ctx) && !ctx.state.vmId) {
+        const price = JSON.parse(ok(alephRead(ctx, ["instance", "price", "--size", opt.size ?? "1vcpu-2gb", "--json"]), "Aleph price").stdout);
+        const balance = JSON.parse(ok(alephRead(ctx, ["account", "balance", ctx.operator, "--json"]), "Aleph credit balance").stdout);
+        if (!Number.isFinite(price.total_credits_per_hour) || !Number.isFinite(balance.credits)) {
+          throw new Error("Aleph CLI did not report instance price and account credit balance");
+        }
+        ctx.log(`    Aleph credits: ${balance.credits} available, ${price.total_credits_per_hour} per hour`);
+        if (balance.credits <= 0) waiting.push("add Aleph Cloud credits to the identity wallet");
+      }
+      if (!ctx.arm) {
+        ctx.log(`    Venice: ${await prepareVenice(ctx)}`);
+      } else {
+        const ensFunding = await registerEns(ctx, plan);
+        if (ensFunding) waiting.push(ensFunding);
+        if (waiting.length === 0) ctx.log(`    Venice: ${await prepareVenice(ctx)}`);
+      }
+      if (waiting.length) pending(`identity wallet ${ctx.operator}: ${waiting.join(". ")}. Rerun the same command once ready.`);
     },
   },
   {
@@ -101,11 +148,31 @@ export const steps = [
       if (!existsSync(ctx.ssh.identity)) ok(ctx.spawn("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", `everfleet-${ctx.name}`, "-f", ctx.ssh.identity]), "ssh-keygen");
       const pub = `${ctx.ssh.identity}.pub`;
       if (ctx.opt.host) { ctx.state.host = ctx.opt.host; ctx.log(`    using existing VM ${ctx.state.host}; authorize ${pub} on it if you have not`); return; }
-      // The aleph CLI flags below follow its documented `instance create`; they have not been run against the live network.
-      const made = ok(ctx.spawn("aleph", ["instance", "create", "--name", ctx.name, "--image", ctx.opt.image ?? "ubuntu26", "--size", ctx.opt.size ?? "1vcpu-2gb", "--ssh-pubkey-file", pub], { timeout: 600000 }), "aleph instance create");
-      const ip = `${made.stdout}\n${made.stderr}`.match(/\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b/i)?.[0];
-      if (!ip) throw new Error("aleph created an instance but printed no IPv6 address; read it from `aleph instance list` and rerun with --host root@<ipv6>");
-      ctx.state.host = `root@${ip}`;
+      const aleph = (args) => alephSign(ctx.spawn, ctx.operatorKey, args);
+
+      if (!ctx.state.vmId) {
+        // This is where money is committed: the instance bills until `everfleet down` (or `aleph instance delete`).
+        const made = ok(aleph(["instance", "create", ctx.name, "--image", ctx.opt.image ?? "ubuntu26", "--size", ctx.opt.size ?? "1vcpu-2gb",
+          "--ssh-pubkey-file", pub, "--json"]), "aleph instance create");
+        const receipt = JSON.parse(made.stdout);
+        const id = receipt.item_hash;
+        if (typeof id !== "string" || !/^[0-9a-f]{64}$/i.test(id)) throw new Error("Aleph create returned no instance hash; check the wallet's instance list before retrying");
+        if (receipt.sender && !sameAddr(receipt.sender, ctx.operator)) throw new Error(`Aleph returned a different signer for instance ${id}`);
+        ctx.state.vmId = id.toLowerCase();
+        ctx.save?.();
+        ctx.log(`    instance ${ctx.state.vmId} created (billing until \`everfleet down ${ctx.name}\`)`);
+      }
+      const started = aleph(["instance", "start", ctx.state.vmId, "--json"]);
+      if (started.code !== 0) ctx.log(`    start: ${(started.stderr || started.stdout).trim().slice(0, 200)} (may already be allocated)`);
+      // The CRN needs a while to boot the VM and report its guest IP.
+      for (let i = 0; i < (ctx.opt["vm-wait"] ?? 60); i++) {
+        const shown = alephRead(ctx, ["instance", "show", ctx.state.vmId, "--verbose", "--json"]);
+        const net = shown.code === 0 ? JSON.parse(shown.stdout).networking : null;
+        const ip = [net?.ipv6, net?.ipv4].find((address) => typeof address === "string" && isIP(address));
+        if (ip) { ctx.state.host = `root@${ip}`; ctx.log(`    VM address ${ip}`); return; }
+        await ctx.sleep(10000);
+      }
+      throw new Error(`instance ${ctx.state.vmId} has no guest IP yet; rerun \`everfleet up ${ctx.name}\` to keep waiting`);
     },
   },
   {
@@ -136,10 +203,16 @@ export const steps = [
     },
   },
   {
-    id: "bootstrap", title: "bootstrap VM: pinned Node, keyd, Hermes", needsVm: true,
-    async done(ctx) { return R(ctx, "test -x /usr/local/bin/keyd && test -x /usr/local/bin/hermes-run && test -x \"$(command -v hermes)\"").code === 0 ? "keyd + hermes present" : false; },
+    id: "bootstrap", title: "bootstrap VM: pinned Node, keyd, Hermes (pinned commit) with the Everhomie persona and skill", needsVm: true,
+    async done(ctx) {
+      const keydHash = createHash("sha256").update(readFileSync(join(VM_DIR, "keyd.mjs"))).digest("hex");
+      const r = R(ctx, 'test -x /usr/local/bin/keyd && test -x /usr/local/bin/hermes-run && PATH="$HOME/.local/bin:$PATH" command -v hermes >/dev/null && sha256sum /opt/keyd/keyd.mjs');
+      return r.code === 0 && r.stdout.split(/\s/)[0] === keydHash ? "current keyd + Hermes launcher present" : false;
+    },
     async run(ctx) {
-      const tar = ok(ctx.spawn("sh", ["-c", `tar -czf - -C '${VM_DIR}' keyd.mjs package.json package-lock.json | base64 -w0`]), "tar keyd");
+      const tar = ok(ctx.spawn("bash", ["-o", "pipefail", "-c",
+        'tar -czf - -C "$1" keyd.mjs package.json package-lock.json hermes -C "$2/skills" dao-liquidity-planner -C "$2/examples" dao.sepolia.json | base64',
+        "bundle", VM_DIR, SKILL_DIR]), "tar keyd");
       ok(R(ctx, "mkdir -p /opt/keyd && base64 -d | tar -xzf - -C /opt/keyd", { input: tar.stdout }), "unpack keyd");
       const r = ok(R(ctx, "bash -s", { input: readFileSync(join(VM_DIR, "bootstrap.sh"), "utf8"), timeout: 900000 }), "bootstrap.sh");
       r.stdout.trim().split("\n").slice(-4).forEach((l) => ctx.log(`    vm: ${l}`));
@@ -158,13 +231,30 @@ export const steps = [
   },
   {
     id: "venice", title: "Venice key → /run/keyd/venice (tmpfs) over the PQ session", needsVm: true,
-    async done(ctx) { return R(ctx, "test -s /run/keyd/venice").code === 0 ? "key present on VM" : false; },
+    async done(ctx) {
+      return ctx.veniceKey && R(ctx, "cmp -s - /run/keyd/venice", { input: ctx.veniceKey }).code === 0 ? "matching key present on VM" : false;
+    },
     async run(ctx) {
-      const key = readFileSync(ctx.opt["venice-key-file"], "utf8").trim();
+      const key = ctx.veniceKey;
+      if (!key) throw new Error("no Venice key in memory (preflight did not obtain one)");
       // stdin only; the key never appears in argv, the state file or a log.
-      ok(R(ctx, "umask 077 && cat > /run/keyd/venice", { input: key }), "push venice key");
-      const probe = ok(R(ctx, "curl -s -o /dev/null -w '%{http_code}' -H \"Authorization: Bearer $(cat /run/keyd/venice)\" https://api.venice.ai/api/v1/models"), "venice probe");
-      if (probe.stdout.trim() !== "200") throw new Error(`Venice rejected the key (HTTP ${probe.stdout.trim()})`);
+      ok(R(ctx, `set -eu
+umask 077
+tmp=$(mktemp /run/keyd/venice.XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+cat > "$tmp"
+status=$(printf 'Authorization: Bearer %s\\n' "$(cat "$tmp")" | curl -sS --max-time 20 -o /dev/null -w '%{http_code}' --header @- ${VENICE_KEY_PROBE})
+[ "$status" = 200 ] || { printf 'Venice returned HTTP %s\\n' "$status" >&2; exit 1; }
+mv "$tmp" /run/keyd/venice`, { input: key }), "install Venice key");
+    },
+  },
+  {
+    id: "agent", title: "Hermes answers on the VM through Venice and sees the skill", needsVm: true, always: true,
+    async run(ctx) {
+      const r = ok(R(ctx, "hermes-run chat -q 'Reply with exactly the word READY and nothing else.' --oneshot -Q -t skills", { timeout: 300000 }), "hermes smoke test");
+      if (!/\bREADY\b/.test(r.stdout)) throw new Error(`Hermes did not answer READY: ${r.stdout.slice(-300)}`);
+      ok(R(ctx, "test -f /opt/hermes-home/skills/dao-liquidity-planner/SKILL.md && test -f /opt/hermes-home/skills/dao-liquidity-planner/dao.json"), "skill installed");
+      ctx.log("    hermes: READY via Venice; dao-liquidity-planner installed");
     },
   },
   {
@@ -177,13 +267,16 @@ export const steps = [
   },
   {
     id: "fund", title: "gas float to the agent wallet", needsAgent: true,
-    async done(ctx) { const b = await balanceOf(ctx, ctx.state.agent.agentWallet); return b >= ctx.floatWei ? `${fmtEth(b)} ETH` : false; },
+    async done(ctx) { const b = await balanceOf(ctx, ctx.state.agent.agentWallet); return b >= ctx.fundWei ? `${fmtEth(b)} ETH` : false; },
     async run(ctx) {
       const { sendWith } = await ctx.keydLib();
       const to = ctx.state.agent.agentWallet;
-      const res = await sendWith(ctx.operatorKey, to, "0x", ctx.rpc, ctx.floatWei - (await balanceOf(ctx, to)));
+      const balance = await balanceOf(ctx, to);
+      if (balance >= ctx.fundWei) return;
+      const topUp = ctx.fundWei - balance;
+      const res = await sendWith(ctx.operatorKey, to, "0x", ctx.rpc, topUp);
       if (res.status !== "success") throw new Error(`funding tx ${res.hash} ${res.status}`);
-      ctx.log(`    funded ${to} ${fmtEth(ctx.floatWei)} ETH, tx ${res.hash}`);
+      ctx.log(`    funded ${to} ${fmtEth(topUp)} ETH, tx ${res.hash}`);
     },
   },
   {
@@ -196,7 +289,8 @@ export const steps = [
       // The wallet's EIP-712 consent is signed inside the VM; only the typed-data file crosses the wire.
       writeFileSync(consent, `#!/usr/bin/env bash\nexec ssh ${ctx.spawnArgsForShell()} ${JSON.stringify(target(ctx))} 'KEYD_DIR=/run/keyd keyd consent /dev/stdin' < "$1"\n`, { mode: 0o700 });
       chmodSync(consent, 0o700);
-      const env = { ...process.env, RPC: ctx.rpc, NEW_SEAT: ctx.d.agentSeat, AGENT_ADDRESS: a.agentWallet, AGENT_PQ_PK: a.pqPk, AGENT_CONSENT_CMD: consent, DEPLOYER_KEY_FILE: ctx.opt["operator-key-file"], ENS_NAME: ctx.d.ensName };
+      if (!ctx.opt["guardian-key-file"]) return pending(`creating the grant proposal needs a guardian (a Multisig member). Rerun with --guardian-key-file, or have a guardian run cli/ops/governance.sh identity with NEW_SEAT=${ctx.d.agentSeat} AGENT_ADDRESS=${a.agentWallet} AGENT_PQ_PK=<state.json agent.pqPk> AGENT_CONSENT_CMD=${consent}.`);
+      const env = { ...process.env, RPC: ctx.rpc, NEW_SEAT: ctx.d.agentSeat, AGENT_ADDRESS: a.agentWallet, AGENT_PQ_PK: a.pqPk, AGENT_CONSENT_CMD: consent, DEPLOYER_KEY_FILE: ctx.opt["guardian-key-file"], ENS_NAME: ctx.d.ensName };
       const r = ctx.spawn("bash", [GOVERNANCE, "identity"], { env, timeout: 300000 });
       ctx.log(r.stdout.trim().split("\n").map((l) => `    gov: ${l}`).join("\n"));
       ok(r, "governance.sh identity");
@@ -214,11 +308,13 @@ export const steps = [
     },
     async run(ctx) {
       const data = encodeStatic("setAgentWallet(address)", ctx.state.agent.agentWallet);
-      // Only a guardian passes the relay's condition (the DAO cannot call it), so simulate as the operator first.
-      try { await ctx.c.call(ctx.d.guardianRelay, data, ctx.operator); }
-      catch (e) { return pending(`operator ${ctx.operator} is not a guardian (${e.message}); a guardian must call GuardianRelay(${ctx.d.guardianRelay}).setAgentWallet(${ctx.state.agent.agentWallet}), then rerun`); }
-      const { sendWith } = await ctx.keydLib();
-      const res = await sendWith(ctx.operatorKey, ctx.d.guardianRelay, data, ctx.rpc);
+      // Only a guardian passes the relay's condition (the DAO cannot call it), so a guardian key is needed.
+      if (!ctx.opt["guardian-key-file"]) return pending(`a guardian must call GuardianRelay(${ctx.d.guardianRelay}).setAgentWallet(${ctx.state.agent.agentWallet}); or rerun with --guardian-key-file`);
+      const gKey = readKey(ctx.opt["guardian-key-file"]);
+      const { sendWith, addressOf } = await ctx.keydLib();
+      try { await ctx.c.call(ctx.d.guardianRelay, data, addressOf(gKey)); }
+      catch (e) { return pending(`${addressOf(gKey)} is not a guardian (${e.message})`); }
+      const res = await sendWith(gKey, ctx.d.guardianRelay, data, ctx.rpc);
       if (res.status !== "success") throw new Error(`setAgentWallet tx ${res.hash} ${res.status}`);
       ctx.log(`    relay.setAgentWallet tx ${res.hash}`);
     },
@@ -227,7 +323,7 @@ export const steps = [
     id: "attest", title: "first attestPQ from the VM: the arm condition", needsAgent: true,
     async done(ctx) {
       const logs = await ctx.c.logs({ address: ctx.d.agentSeat, fromBlock: "0x" + (ctx.d.agentSeatDeployedBlock ?? 0).toString(16), toBlock: "latest",
-        topics: [keccak256("PQAttested(address,bytes32,bytes32)"), "0x" + strip(ctx.state.agent.agentWallet).toLowerCase().padStart(64, "0")] });
+        topics: [ATTEST_EVENT, "0x" + strip(ctx.state.agent.agentWallet).toLowerCase().padStart(64, "0")] });
       return logs.length ? `${logs.length} PQAttested log(s)` : false;
     },
     async run(ctx) {
@@ -240,10 +336,18 @@ export const steps = [
       const deadline = chainNow + 600;
       const data = selector("attestPQ(bytes32,bytes,uint64)") + strip(ARM_CHECK_DIGEST) + word(96) + word(deadline) + word(msg.length)
         + msg.toString("hex").padEnd(Math.ceil(msg.length / 32) * 64, "0");
-      const sim = decodeUint(await ctx.c.call(ctx.d.agentSeat, data, a.agentWallet));
+      // The verifier runs in a low-level call, so eth_estimateGas can "succeed" after it runs out of gas and returns false.
+      const sim = decodeUint(await ctx.c.rpc("eth_call", [{
+        from: a.agentWallet, to: ctx.d.agentSeat, data, gas: "0x" + ATTEST_GAS.toString(16),
+      }, "latest"]));
       if (sim !== 1n) throw new Error("attestPQ would return false: the on-chain verifier rejects the VM's signature");
-      const res = JSON.parse(ok(R(ctx, `KEYD_DIR=/run/keyd keyd send ${ctx.d.agentSeat} ${data} ${ctx.rpc}`, { timeout: 300000 }), "keyd send").stdout);
+      const res = JSON.parse(ok(R(ctx, `KEYD_DIR=/run/keyd keyd send ${ctx.d.agentSeat} ${data} ${ctx.rpc} ${ATTEST_GAS}`, { timeout: 300000 }), "keyd send").stdout);
       if (res.status !== "success") throw new Error(`attestPQ tx ${res.hash} ${res.status}`);
+      const receipt = await ctx.c.rpc("eth_getTransactionReceipt", [res.hash]);
+      if (!receipt?.logs?.some((entry) => sameAddr(entry.address, ctx.d.agentSeat) && entry.topics[0] === ATTEST_EVENT
+        && sameAddr(decodeAddress(entry.topics[1]), a.agentWallet) && entry.topics[2] === ARM_CHECK_DIGEST)) {
+        throw new Error(`attestPQ tx ${res.hash} did not emit PQAttested`);
+      }
       ctx.log(`    attestPQ tx ${res.hash}, gas ${res.gasUsed}`);
     },
   },

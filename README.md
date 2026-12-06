@@ -113,7 +113,7 @@ Machine-readable: [`deployments/sepolia.json`](deployments/sepolia.json). Transa
 
 Rehearsal ([`docs/evidence/up-fork-rehearsal.md`](docs/evidence/up-fork-rehearsal.md)): a Sepolia fork, with a local `sshd` standing in for the VM. It ran the real code through keygen in the VM, a DAO proposal created and executed, and a first `attestPQ` accepted by the verifier. `verify` then showed 17/17.
 
-Not verified: Aleph provisioning (the code shells out to the `aleph` CLI; use `--host` for an existing VM), `bootstrap.sh` and the Hermes install, the Hermes↔Venice wiring, and **ML-KEM itself**: the test host has OpenSSH 9.2, so the rehearsal used `sntrup761x25519` (also hybrid, but not ML-KEM). No TEE attestation: the VM is labelled `tee: none`.
+Verified: Hermes with the generated config and persona, run locally, answered through Venice and used the skill to validate an intent against the live Sepolia envelope. Not verified: a real Aleph instance (the code drives the `aleph` CLI, tested against a fake one; `--host` takes an existing VM), `bootstrap.sh` on a real VM, and **ML-KEM itself**: the test host has OpenSSH 9.2, so the rehearsal used `sntrup761x25519` (also hybrid, but not ML-KEM). No TEE attestation: the VM is labelled `tee: none`.
 
 ## Repository layout
 
@@ -125,6 +125,18 @@ Not verified: Aleph provisioning (the code shells out to the `aleph` CLI; use `-
 | [`frontend/`](frontend) | Live Sepolia governance, wallet approvals, veto and execution. Also includes the agent and governance simulators. [README](frontend/README.md) |
 | [`deployments/`](deployments) | Deployed addresses, read by the CLI. |
 | [`docs/`](docs) | Design, submission pack, evidence, reference material. [Index](docs/README.md) |
+
+## Run an agent
+
+`everfleet up` asks for the agent's `.eth` name and checks its availability and price on Ethereum. An armed run creates a dedicated identity wallet, registers the name to it, and uses that wallet for Aleph Cloud. Enter your Venice API key when prompted or pass `--venice-key-file`. Keep the identity key to reuse the ENS name and Aleph account across VM replacements.
+
+```bash
+cd cli/vm && npm ci && cd ..
+node src/index.mjs up homie                     # prompts for a name and shows the plan
+node src/index.mjs up homie --ens NAME.eth --arm # first run prints the wallet's funding needs
+```
+
+See [`cli/README.md`](cli/README.md) for what it needs (OpenSSH ≥ 9.9, the `aleph` CLI) and what is verified.
 
 ## Develop
 

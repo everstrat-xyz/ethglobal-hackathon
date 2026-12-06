@@ -14,51 +14,58 @@ node src/index.mjs <command>        # or: npm run everfleet -- <command>
 | `audit-permissions [--dao 0x…]` | read, writes `docs/evidence/permissions.json` | Recomputes the permission matrix from chain, asserts the design invariants, prints a sha256. |
 | `status [--host user@host]` | read | Reports the local SSH client's hybrid KEX support, the negotiated KEX to the VM, and a TLS probe of Venice (reported, no PQ claim). |
 | `up <name> [--arm] …` | dry-run by default; `--arm` writes | Brings an agent up. See below. |
+| `down <name>` | writes | Erases the VM's data on the Aleph node and forgets the instance, which **stops billing**. |
 | `pause --as <guardian> [--send --key-file F]` | dry-run by default | Simulates, then optionally sends, `GuardianRelay.pause()`. |
 
 ## `everfleet up`
 
-Takes a funded wallet to an agent that has made its first on-chain PQ attestation.
+Brings a fresh ENS identity through provisioning, a Hermes inference check, and the DAO seat's first on-chain PQ attestation.
 
 ```bash
-cd cli/vm && npm ci && cd ..                                    # once: keyd's dependencies
-node src/index.mjs up homie \
-  --operator-key-file ~/keys/operator.json \                    # funded guardian; Foundry JSON or bare 0x hex, mode 0600
-  --venice-key-file   ~/keys/venice.key \                       # mode 0600
-  --host root@<vm-address>                                      # omit to create an Aleph instance with the aleph CLI
-# add --arm to execute. Without it, only preflight and read-only probes run and the plan is printed.
+cd cli/vm && npm ci && cd ..
+node src/index.mjs up homie                 # enter the .eth name to check availability and price
+node src/index.mjs up homie --ens NAME.eth --arm
 ```
+
+The first armed run creates `.everfleet/homie/identity.key` with mode 0600 and prints its funding address. Keep that key backed up. Reruns read the ENS name from state. For a wallet you already created for the agent, supply `--operator-key-file` with a mode-0600 raw hex key or the repository's Foundry JSON key format.
+
+- **Ethereum Mainnet** needs USDC for the ENSv2 one-year registration and ETH for gas. The CLI quotes the registration fee live and caps the purchase at 9 USDC by default. Use `--ens-max-usdc` to change the cap. The wallet owns the name and sets its Ethereum address record.
+- **Aleph Cloud** needs credits on the same wallet. The CLI checks the balance and hourly price. Use `--host user@host` to use an existing server.
+- **Venice** needs a user-supplied inference API key. Enter it at the hidden prompt or provide a mode-0600 file with `--venice-key-file`. The CLI checks inference access before provisioning and sends the key to the VM over SSH. [Generate a Venice API key](https://docs.venice.ai/guides/getting-started/generating-api-key)
+- **Sepolia** needs ETH for the VM wallet's gas float. The VM creates its own transaction and ML-DSA keys for the existing DAO-owned ERC-8004 seat, which has its own Sepolia ENS name. The main identity key stays on the machine running the CLI.
 
 | # | Step | What it does | Skipped when |
 |---|---|---|---|
-| 1 | `preflight` | Chain id, operator balance, SSH client has a hybrid KEX, key-file permissions, VM source, ERC-8004 identity owned by the DAO. | never |
-| 2 | `vm` | Generates an ed25519 key; uses `--host`, or runs `aleph instance create`. | host is in state |
+| 1 | `preflight` | Check the DAO and deployment chain, hybrid SSH support, VM source, and available funding. Check or register the agent's Mainnet ENS name and verify the user-supplied Venice key. Dry-run checks are read-only. | never |
+| 2 | `vm` | Generates an ed25519 key, uses `--host` or runs `aleph instance create` (image `ubuntu26`, size `1vcpu-2gb`), requests start, and polls `show --verbose` for networking. The identity key signs for Aleph via the local CLI's environment. | host is in state |
 | 3 | `tee` | Records `tee: none`. SEV-SNP verification is not implemented. | recorded |
 | 4 | `ssh` | Pins the host key, then proves the negotiated KEX equals the required one. | never |
-| 5 | `bootstrap` | Unpacks `keyd`, installs a checksum-pinned Node, `npm ci`, installs Hermes, writes `hermes-run`. | `keyd` and `hermes-run` exist |
+| 5 | `bootstrap` | Unpacks `keyd`, installs a checksum-pinned Node, `npm ci`; installs Hermes non-interactively at a pinned commit (installer pinned by checksum); writes the Venice provider config, the Everhomie persona (`vm/hermes/SOUL.md`) and the `dao-liquidity-planner` skill into `/opt/hermes-home`; writes `hermes-run`. | `keyd`, `hermes-run` and `hermes` exist |
 | 6 | `keygen` | `keyd init` in the VM: secp256k1 wallet and ML-DSA-44 key. Only public values come back. | never (idempotent) |
-| 7 | `venice` | Sends the Venice key over stdin to `/run/keyd/venice` (tmpfs), then probes the API from the VM. | key present on VM |
-| 8 | `identity` | Confirms the ERC-8004 identity is DAO-owned. It does not register new identities. | never |
-| 9 | `fund` | Sends the gas float (`--float`, default 0.05 ETH) to the agent wallet. | balance ≥ float |
-| 10 | `governance` | Runs `ops/governance.sh identity`: creates the humanSPP proposal (wallet consent signed in the VM, seat swap, keys, ENS key records). **Stops with exit 3** until humans execute it. | seat already bound to the VM's keys |
-| 11 | `relay` | A guardian transaction: `GuardianRelay.setAgentWallet`, so the agent can self-pause. | relay already lists the wallet |
-| 12 | `attest` | The VM signs a digest with ML-DSA; the agent wallet sends `attestPQ`. Then `verify` runs. | `PQAttested` already logged |
+| 7 | `venice` | Sends the inference key over stdin, probes Venice, then installs it at `/run/keyd/venice` on tmpfs. | matching key present on VM |
+| 8 | `agent` | Smoke test on the VM: `hermes-run` must answer `READY` through Venice and the skill must be installed. | never |
+| 9 | `identity` | Confirms the ERC-8004 identity is DAO-owned. It does not register new identities. | never |
+| 10 | `fund` | Tops up the VM wallet to its gas float (`--float`, default 0.01 ETH) or the fee cap for the first PQ attestation, whichever is higher. | wallet already holds the required float |
+| 11 | `governance` | Runs `ops/governance.sh identity`: creates the humanSPP proposal (wallet consent signed in the VM, seat swap, keys, ENS key records). **Stops with exit 3** until humans execute it. | seat already bound to the VM's keys |
+| 12 | `relay` | A guardian transaction: `GuardianRelay.setAgentWallet`, so the agent can self-pause. | relay already lists the wallet |
+| 13 | `attest` | The VM signs a digest with ML-DSA; the agent wallet sends `attestPQ`. Then `verify` runs. | `PQAttested` already logged |
 
 Every step reads the truth (chain, VM or state file) before acting, so `up` can be re-run after any failure or after the proposal executes. State lives in `.everfleet/<name>/state.json` and holds public data only.
 
-Exit codes: 0 ok, 1 failed, 2 usage, 3 waiting on humans.
+Exit codes are 0 for success, 1 for failure, 2 for usage, and 3 when funding, ENS registration, or DAO action is pending.
 
 | Flag | Default | |
 |---|---|---|
 | `--kex` | `mlkem768x25519-sha256` | The only algorithm offered to the VM. The client needs OpenSSH ≥ 9.9. |
 | `--allow-sntrup` | off | Accept `sntrup761x25519-sha512@openssh.com` (hybrid, but not ML-KEM) when the client lacks ML-KEM. |
 | `--host-key-fingerprint` | trust on first use | `SHA256:…` to pin. Nothing attests the host key without a TEE. |
+| `--ens-rpc` | `$ENS_RPC` or public Ethereum RPC | Ethereum Mainnet endpoint for the agent identity. `--rpc` still selects the Sepolia DAO endpoint. |
 | `--port`, `--float`, `--state-dir`, `--image`, `--size`, `--rpc`, `--deployment` | | |
 
 ### Security properties
 
 - The SSH client offers one KEX, so it fails rather than downgrades, and the negotiated name is read back from `ssh -v`.
-- Keys are generated in the VM and live in a 0700 tmpfs directory (`bootstrap.sh` refuses a non-tmpfs `/run`). Neither the Venice key nor any private key appears in argv, logs or the state file. The operator key signs in-process, so it is not passed to `cast` either.
+- The DAO transaction key, ML-DSA seed, and runtime copy of the Venice key live in a 0700 tmpfs directory. The ENS identity key signs Ethereum transactions on the operator machine and is supplied to the local Aleph process through its environment.
 - **No TEE.** The VM operator can read the agent's keys and the Venice key. `tee: none` is recorded.
 - `ops/governance.sh` still passes the operator key to `cast send --private-key`, so it is visible in `ps` on the operator machine while a proposal is created.
 
@@ -66,7 +73,15 @@ Exit codes: 0 ok, 1 failed, 2 usage, 3 waiting on humans.
 
 Rehearsed against a Sepolia fork with a local `sshd` standing in for the VM: [`docs/evidence/up-fork-rehearsal.md`](../docs/evidence/up-fork-rehearsal.md). `keyd`'s address, EIP-712 consent signature and signed transactions are tested byte-for-byte against `cast`, and its ML-DSA signature is accepted by the live Sepolia verifier.
 
-Not verified: Aleph provisioning, `bootstrap.sh`, the Hermes install and its Venice configuration, ML-KEM (needs OpenSSH ≥ 9.9 on the operator side).
+The Ethereum Mainnet fork rehearsal registered a new ENS name, deployed its wallet-owned resolver, and verified the address record. The Sepolia fork ran the DAO approvals, relay update, and real ML-DSA attestation with a simulated VM and Venice connection. Final verification passed 17/17 checks. The native Aleph CLI also returned live pricing and built an instance creation message in dry-run mode.
+
+An earlier Hermes run with this config and persona answered through Venice and ran the skill's validator against the live Sepolia envelope (V1–V6 pass). Live Aleph provisioning, `bootstrap.sh` on a real VM, and ML-KEM negotiation with that VM remain unverified.
+
+### Running it for real
+
+- Install the Aleph Cloud CLI and use OpenSSH ≥ 9.9 for ML-KEM. Aleph publishes a native macOS build. [Aleph CLI installation](https://docs.aleph.cloud/devhub/sdks-and-tools/aleph-cli/)
+- Pass `--guardian-key-file` to have a Multisig member submit the grant proposal, or follow the instructions printed at exit 3. Once guardians execute the proposal, rerun `up` to finish the relay update and attestation.
+- Run `everfleet down <name>` to erase a VM and end its billing. Use the same key-file flag if you supplied one to `up`. The Ethereum ENS name and wallet can be reused for a replacement VM.
 
 ## Layout
 
