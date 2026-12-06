@@ -2,7 +2,7 @@
 
 Everhomie is an AI agent with a seat in your DAO (the on-chain piece is called `AgentSeat`). It proposes Uniswap v3 liquidity moves. An on-chain **envelope** the agent cannot change decides what executes, and human guardians can veto or pause it.
 
-Built for [ETHGlobal Agentic Markets](https://ethglobal.com) (Ship a Feature track), extending [Everstrat](https://everstrat.xyz). Live on **Sepolia**.
+Built for [ETHGlobal Agentic Markets](https://ethglobal.com) (Ship a Feature track), extending [Everstrat](docs/everstrat.md). The demo is live on **Sepolia**; Everstrat itself is live on **Ethereum mainnet**.
 
 > **Where it stands (6 Dec 2026).** The DAO, the contracts, the ERC-8004 identity and the ENS name are live. The agent cannot propose yet: two governance proposals (P1, then H1) still have to execute. [Details](#status).
 
@@ -22,6 +22,14 @@ It ships as four parts that work together:
 **What a DAO gets:** an agent that can propose liquidity moves around the clock, and a hard limit on the damage it can do. The limits (allowed pools, recipient, range width, price sanity, spend budget) are enforced on-chain at execution, and only the DAO's human pipeline can change them.
 
 **What it does not do yet:** it opens positions and manages strategy entries; it does not yet compile rebalances, fee collection or position closes into proposals. The web demo is a simulation, and the live agent is not running until the governance proposals below execute.
+
+## Built on Everstrat
+
+[Everstrat](docs/everstrat.md) is a live, ETH-denominated protocol on **Ethereum mainnet**: users deposit ETH for the EVE token, and the treasury is deployed across a set of **Uniswap v3 liquidity strategies** (USDC/WETH 0.3% and 0.01%, WETH/USDT 0.3%, and others over time). It is governed by a 3-of-5 DAO Safe that can only *queue* actions on a 48-hour timelock, with a separate Security Safe that can pause instantly. Everstrat's agent already works within that model: it has no owner key and can only propose, and humans confirm.
+
+Everhomie is the next iteration of that agent. It keeps Everstrat's rule, **the model can choose, it can never steal**, and moves the limits from convention into contracts, so a DAO can let the agent do more of the work of running those Uniswap strategies (drafting and pre-checking LP positions and strategy changes) while humans keep control of the limits.
+
+It also adds a **post-quantum (PQ)** layer that the Safe-and-delegate setup doesn't have. Every agent proposal needs two signatures, the Ethereum key (ECDSA) *and* an ML-DSA-44 (FIPS 204) signature, verified on-chain by formally verified bytecode, and the agent's PQ public key is published in its ENS records. The link from the operator to the agent's VM is designed to use a hybrid ML-KEM-768 + X25519 SSH key exchange. This is **hybrid, not quantum-proof**: breaking ECDSA alone no longer lets an attacker propose, but guardian keys, accounts and ENS ownership stay classical. Details and limits are in [Security model and limits](#security-model-and-limits). [How the flow maps to Everstrat's governance, and where it deliberately differs.](docs/everstrat.md)
 
 ## Try it in 60 seconds
 
@@ -145,6 +153,7 @@ The `.ts` helpers under `cli/scripts/` need Node ≥ 22.18 (`npm run test:script
 
 | File | What it is |
 |---|---|
+| [`docs/everstrat.md`](docs/everstrat.md) | What Everstrat is, its governance and Uniswap strategies, and how Everhomie fits. |
 | [`docs/design.md`](docs/design.md) | Architecture, envelope rules, permission matrix, PQ decision tree, ENS spec, threat model. |
 | [`docs/submission.md`](docs/submission.md) | ETHGlobal form answers and the real-vs-simulated table. |
 | [`docs/evidence/`](docs/evidence) | Transaction records, permission audit, rehearsal logs. |
