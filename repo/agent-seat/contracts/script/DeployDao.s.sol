@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {RuntimeDeployer} from "../src/pq/RuntimeDeployer.sol";
 import {Script, console2} from "forge-std/Script.sol";
 import {AgentSeatSetup} from "../src/setup/AgentSeatSetup.sol";
 import {EnvelopeCondition} from "../src/EnvelopeCondition.sol";
@@ -269,12 +270,8 @@ contract DeployDao is Script {
     }
 
     /// @dev The G1 verifier is raw runtime bytecode deployed with `create` (DESIGN §3.4 file plan).
-    function _deployVerifier() internal returns (address addr) {
-        bytes memory code = vm.parseBytes(vm.trim(vm.readFile("src/pq/MlDsa44.hex")));
-        assembly {
-            addr := create(0, add(code, 0x20), mload(code))
-        }
-        require(addr != address(0), "verifier deploy failed");
+    function _deployVerifier() internal returns (address) {
+        return RuntimeDeployer.deploy(vm.parseBytes(vm.trim(vm.readFile("src/pq/MlDsa44.hex"))));
     }
 
     // ── prepares ────────────────────────────────────────────────────────────
@@ -286,7 +283,8 @@ contract DeployDao is Script {
             bodies: s0,
             maxAdvance: 7 days,
             minAdvance: 0,
-            voteDuration: 0,
+            // Also the Multisig sub-proposal's endDate - startDate: 0 closes it in its creation block.
+            voteDuration: 3 days,
             approvalThreshold: 1,
             vetoThreshold: 0,
             cancelable: false,
@@ -368,7 +366,7 @@ contract DeployDao is Script {
         PreparedSetupData memory seatInstall,
         address[] memory
     ) internal {
-        Action[] memory a = new Action[](13);
+        Action[] memory a = new Action[](14);
         uint256 n;
 
         // applyInstallation closes its own temporary-ROOT window, so ROOT is granted before each apply.
@@ -390,6 +388,9 @@ contract DeployDao is Script {
             abi.encodeCall(IDaoMin.grantWithCondition, (humanSpp, OsxIds.ANY, OsxIds.CREATE_PROPOSAL, seatInstall.helpers[0]))
         );
         a[n++] = Action(dao, 0, abi.encodeCall(IDaoMin.grant, (multisigPlugin, dao, MANAGE_MEMBERSHIP)));
+        // The human SPP opens the Multisig sub-proposal itself; Multisig's own CREATE_PROPOSAL grant
+        // only admits listed members, so without this humanSPP.createProposal reverts DaoUnauthorized.
+        a[n++] = Action(dao, 0, abi.encodeCall(IDaoMin.grant, (multisigPlugin, humanSpp, OsxIds.CREATE_PROPOSAL)));
 
         IAdminMin(adminPlugin).executeProposal(bytes(""), a, 0);
     }
@@ -479,7 +480,8 @@ IAdminMin(adminPlugin).executeProposal(bytes(""), a, 0);
             bodies: bodies,
             maxAdvance: 7 days,
             minAdvance: 0,
-            voteDuration: 0,
+            // Also the Multisig sub-proposal's endDate - startDate: 0 closes it in its creation block.
+            voteDuration: 3 days,
             approvalThreshold: 1,
             vetoThreshold: 0,
             cancelable: false,
