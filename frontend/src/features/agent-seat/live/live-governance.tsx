@@ -37,6 +37,10 @@ import {
   multisigAbi,
 } from "./contracts";
 import { readGovernance, readProposal } from "./governance";
+import {
+  type GuardianEnsName,
+  resolveGuardianEnsAddress,
+} from "./guardian-ens";
 import { GuardianProposalDialog } from "./guardian-proposal-dialog";
 import {
   type Command,
@@ -416,10 +420,10 @@ export function LiveGovernance({ active }: { active: boolean }) {
     }, "Transaction confirmed on Sepolia.");
   }
 
-  function proposeGuardian(guardian: Address) {
+  function proposeGuardian(guardian: Address, ens?: GuardianEnsName) {
     if (!snapshot?.isGuardian) return;
     void send(async () => {
-      const [block, isMember] = await Promise.all([
+      const [block, isMember, resolved] = await Promise.all([
         governanceClient.getBlock({ blockTag: "latest" }),
         governanceClient.readContract({
           address: deployment.multisig,
@@ -427,7 +431,13 @@ export function LiveGovernance({ active }: { active: boolean }) {
           functionName: "isMember",
           args: [guardian],
         }),
+        ens ? resolveGuardianEnsAddress(ens) : guardian,
       ]);
+      if (!resolved || !isAddressEqual(guardian, resolved)) {
+        throw new Error(
+          "The ENS address changed. Review it before creating the proposal.",
+        );
+      }
       if (isMember) throw new Error("This wallet is already a guardian.");
       return guardianProposalRequest(guardian, block.timestamp);
     }, "Guardian proposal created on Sepolia.");

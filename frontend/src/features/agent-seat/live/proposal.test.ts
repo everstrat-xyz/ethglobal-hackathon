@@ -14,6 +14,7 @@ import {
   multisigAbi,
   originalDeployment,
 } from "./contracts";
+import { parseGuardianEnsName } from "./guardian-ens";
 import {
   describeAction,
   executionWindow,
@@ -88,6 +89,20 @@ test("validates and checksums a proposed guardian wallet", () => {
   assert.equal(parseGuardianAddress("homie.eth"), undefined);
   assert.equal(parseGuardianAddress("0x1234"), undefined);
   assert.equal(parseGuardianAddress(zeroAddress), undefined);
+});
+
+test("normalizes ENS names without treating wallet addresses or URLs as names", () => {
+  assert.equal(parseGuardianEnsName(" Vitalik.ETH "), "vitalik.eth");
+  assert.equal(
+    parseGuardianEnsName("homie.everstrat-agents.eth"),
+    "homie.everstrat-agents.eth",
+  );
+  assert.equal(parseGuardianEnsName("https://vitalik.eth"), undefined);
+  assert.equal(parseGuardianEnsName("broken..eth"), undefined);
+  assert.equal(
+    parseGuardianEnsName("0x1111111111111111111111111111111111111111"),
+    undefined,
+  );
 });
 
 test("guardian proposal adds exactly one address through the current multisig", () => {
