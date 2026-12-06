@@ -1,0 +1,24 @@
+{
+  "schema": "everstrat/proposal-intent/v1",
+  "chainId": 11155111,
+  "pool": {
+    "token0": "0xfff9976782d46cc05630d1f6ebab18b2324d6b14",
+    "token1": "0x1c7d4b19ac9ea6bb5e0c2d1b7e38b2b9a2f0f9a1",
+    "fee": 500
+  },
+  "range": {
+    "tickLower": -197400,
+    "tickUpper": -196800
+  },
+  "amounts": {
+    "amount0": "50000000000000000",
+    "amount1": "0"
+  },
+  "recipient": "0x1780C78ec6a7d1a1a5f4b0f1d9f6b4d0c2a8fF9A",
+  "deadline": 1799999999,
+  "notionalWeth": "50000000000000000",
+  "metadata": {
+    "summary": "WETH/USDC 0.05% one-week band around spot"
+  },
+  "kind": "lp-mint"
+}

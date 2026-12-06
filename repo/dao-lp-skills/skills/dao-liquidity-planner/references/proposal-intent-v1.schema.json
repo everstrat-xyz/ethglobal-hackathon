@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/everstrat/dao-lp-skills/schemas/proposal-intent-v1.json",
+  "title": "ProposalIntent v1",
+  "description": "An intent a model may fill: an LP mint, or a protocol strategy change. No free addresses — every field comes from the config or a chain read.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "kind", "chainId", "metadata"],
+  "properties": {
+    "schema": { "const": "everstrat/proposal-intent/v1" },
+    "kind": { "enum": ["lp-mint", "strategy-add", "strategy-remove", "strategy-force-remove"] },
+    "chainId": { "type": "integer", "minimum": 1 },
+    "strategy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["address"],
+      "properties": {
+        "address": { "type": "string", "pattern": "^0x[0-9a-fA-F]{40}$" },
+        "depositWeight": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "withdrawalWeight": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "reason": { "type": "string", "maxLength": 280 }
+      }
+    },
+    "pool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["token0", "token1", "fee"],
+      "properties": {
+        "token0": { "type": "string", "pattern": "^0x[0-9a-fA-F]{40}$" },
+        "token1": { "type": "string", "pattern": "^0x[0-9a-fA-F]{40}$" },
+        "fee": { "enum": [100, 500, 3000, 10000] }
+      }
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tickLower", "tickUpper"],
+      "properties": {
+        "tickLower": { "type": "integer", "minimum": -887272, "maximum": 887272 },
+        "tickUpper": { "type": "integer", "minimum": -887272, "maximum": 887272 }
+      }
+    },
+    "amounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount0", "amount1"],
+      "properties": {
+        "amount0": { "type": "string", "pattern": "^[0-9]+$" },
+        "amount1": { "type": "string", "pattern": "^[0-9]+$" }
+      }
+    },
+    "amountsMin": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "amount0Min": { "type": "string", "pattern": "^[0-9]+$" },
+        "amount1Min": { "type": "string", "pattern": "^[0-9]+$" }
+      }
+    },
+    "recipient": { "type": "string", "pattern": "^0x[0-9a-fA-F]{40}$" },
+    "deadline": { "type": "integer", "minimum": 1 },
+    "notionalWeth": { "type": "string", "pattern": "^[0-9]+$", "description": "WETH-side amount, matches the envelope cap" },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary"],
+      "properties": {
+        "summary": { "type": "string", "maxLength": 280 },
+        "intentCid": { "type": "string" },
+        "diffCid": { "type": "string" }
+      }
+    }
+  }
+}

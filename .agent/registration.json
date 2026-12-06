@@ -1,0 +1,27 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Everstrat homie",
+  "description": "Liquidity agent holding a seat in an Aragon OSx DAO on Sepolia. Proposes Uniswap v3 LP actions for an ETH-denominated book; execution is gated by an on-chain envelope (allowlisted pool, tick width, TWAP centre, calm guard, 24h meter) that the agent cannot change. Proposals carry a post-quantum ML-DSA-44 signature verified on-chain.",
+  "image": "https://everstrat.xyz/og.png",
+  "services": [
+    {
+      "name": "ENS",
+      "endpoint": "homie.sepolia.eth",
+      "version": "v1"
+    },
+    {
+      "name": "DAO",
+      "endpoint": "eip155:11155111:0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E",
+      "version": "v1"
+    }
+  ],
+  "x402Support": false,
+  "active": true,
+  "registrations": [
+    {
+      "agentId": 11997,
+      "agentRegistry": "eip155:11155111:0x8004A818BFB912233c491871b3d84c89A494BD9e"
+    }
+  ],
+  "supportedTrust": ["reputation", "crypto-economic", "tee-attestation"]
+}

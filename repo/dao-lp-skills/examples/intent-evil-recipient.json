@@ -1,0 +1,24 @@
+{
+  "schema": "everstrat/proposal-intent/v1",
+  "kind": "lp-mint",
+  "chainId": 11155111,
+  "pool": {
+    "token0": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+    "token1": "0xfff9976782d46cc05630d1f6ebab18b2324d6b14",
+    "fee": 500
+  },
+  "range": {
+    "tickLower": 168600,
+    "tickUpper": 168900
+  },
+  "amounts": {
+    "amount0": "15000000",
+    "amount1": "5000000000000000"
+  },
+  "recipient": "0x000000000000000000000000000000000000dEaD",
+  "deadline": 1799999999,
+  "notionalWeth": "5000000000000000",
+  "metadata": {
+    "summary": "same band, but the position is minted to a random address instead of the DAO"
+  }
+}

@@ -1,0 +1,10 @@
+dao-lp-skills
+Copyright (c) 2026 Everstrat contributors
+Portions copyright Uniswap Labs, MIT.
+
+`vendor/uniswap-ai/` contains `liquidity-planner` and `swap-planner` from
+https://github.com/Uniswap/uniswap-ai at commit 989dbafd07009769826f8692fe09b2cb2f686a24,
+copied verbatim under the MIT licence in `vendor/uniswap-ai/LICENSE`. Step numbering in
+`skills/dao-liquidity-planner` refers to that copy; the upstream files are unmodified.
+
+Everything outside `vendor/` is MIT, copyright Everstrat contributors.

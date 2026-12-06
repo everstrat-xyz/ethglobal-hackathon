@@ -9,7 +9,8 @@ fs_permissions = [
     { access = "read", path = "./test/fixtures" },
     { access = "read", path = "./src/pq" },
     { access = "read", path = "./../config/sepolia.json" },
-    { access = "read-write", path = "/root/agentic-markets/design/artifacts/deploy-fork.json" }, { access = "read", path = "./../../../design/artifacts/pq-branch.json" }
+    { access = "read-write", path = "/root/agentic-markets/design/artifacts/deploy-fork.json" },
+    { access = "read-write", path = "./../../../design/artifacts/" }, { access = "read", path = "./../../../design/artifacts/pq-branch.json" }
 ]
 via_ir = true
 optimizer = true

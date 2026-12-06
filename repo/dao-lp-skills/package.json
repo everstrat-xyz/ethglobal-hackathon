@@ -1,0 +1,15 @@
+{
+  "name": "dao-lp-skills",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "description": "Uniswap liquidity planning for DAO proposals, gated by an on-chain envelope",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test skills/dao-liquidity-planner/test/",
+    "compile": "node skills/dao-liquidity-planner/scripts/compile.mjs",
+    "envelope-validate": "node skills/dao-liquidity-planner/scripts/validate.mjs",
+    "vendor:check": "bash scripts/sync-upstream.sh"
+  },
+  "engines": { "node": ">=20" }
+}

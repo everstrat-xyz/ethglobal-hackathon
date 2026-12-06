@@ -5,4 +5,3 @@ broadcast/*/dry-run/
 .env.*
 *.log
 node_modules/
-repo/dao-lp-skills/
