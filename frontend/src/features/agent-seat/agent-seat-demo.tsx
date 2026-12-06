@@ -98,6 +98,7 @@ export function AgentSeatDemo() {
                 aria-describedby={showChatHint ? chatHintId : undefined}
                 className={cn(
                   tabClass,
+                  "homie-tab-glow",
                   showChatHint && "ring-1 ring-foreground/60 ring-inset",
                 )}
               >

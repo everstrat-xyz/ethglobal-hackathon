@@ -28,6 +28,15 @@
   }
 }
 
+@keyframes homie-tab-flow {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
@@ -356,6 +365,58 @@ html.dark {
   .marquee-item {
     flex: 0 0 auto;
     padding-right: 140px;
+  }
+
+  /* Chat with Homie tab: a brand gradient flows left to right while the tab is not selected. */
+  .homie-tab-glow {
+    --homie-glow-base: color-mix(in srgb, var(--brand) 14%, transparent);
+    --homie-glow-band: color-mix(in srgb, var(--brand) 38%, transparent);
+    --homie-glow-peak: color-mix(in srgb, var(--brand-hover) 45%, transparent);
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+
+  .dark .homie-tab-glow {
+    --homie-glow-base: color-mix(in srgb, var(--brand) 8%, transparent);
+    --homie-glow-band: color-mix(in srgb, var(--brand) 24%, transparent);
+    --homie-glow-peak: color-mix(in srgb, var(--brand-hover) 30%, transparent);
+  }
+
+  .homie-tab-glow::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: -1;
+    width: 200%;
+    background: repeating-linear-gradient(
+      90deg,
+      var(--homie-glow-base) 0%,
+      var(--homie-glow-band) 15%,
+      var(--homie-glow-peak) 25%,
+      var(--homie-glow-band) 35%,
+      var(--homie-glow-base) 50%
+    );
+    pointer-events: none;
+    animation: homie-tab-flow 3s linear infinite;
+    transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .homie-tab-glow:not([data-selected]) {
+    color: var(--foreground);
+  }
+
+  .homie-tab-glow[data-selected]::before {
+    opacity: 0;
+    animation-play-state: paused;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .homie-tab-glow::before {
+      animation: none;
+    }
   }
 }
 
