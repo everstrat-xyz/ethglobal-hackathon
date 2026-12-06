@@ -67,7 +67,7 @@ function stubRpc(handlers, ensHandlers = availableEns()) {
   };
   return () => { globalThis.fetch = real; };
 }
-const DEPLOY = { chainId: 11155111, dao: "0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E", agentId: 11998, ensName: "homie.x.eth", identityRegistry: "0x8004A818BFB912233c491871b3d84c89A494BD9e", agentSeat: "0x" + "55".repeat(20), guardianRelay: "0x" + "66".repeat(20) };
+const DEPLOY = { chainId: 11155111, dao: "0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E", agentId: 11998, ensName: "homie.x.eth", identityRegistry: "0x8004A818BFB912233c491871b3d84c89A494BD9e", agentSeat: "0x" + "55".repeat(20), guardianRelay: "0x" + "66".repeat(20), multisig: "0x" + "77".repeat(20) };
 const word = (a) => "0x" + a.replace(/^0x/, "").toLowerCase().padStart(64, "0");
 const number = (n) => word(BigInt(n).toString(16));
 const OPERATOR = "0x" + "aa".repeat(20);
@@ -425,6 +425,46 @@ test("interactive DAO gas funding displays the exact shortfall and resumes after
   assert.equal(waits, 3);
 });
 
+test("governance verifies the profile wallet's eligibility before proposing H1", async () => {
+  const { steps, Pending } = await import("./steps.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "up-guardian-"));
+  const logs = [];
+  let member = false, prompts = 0, proposed = 0;
+  const ctx = {
+    d: DEPLOY, opt: {}, interactive: true, dir, statePath: join(dir, "state.json"),
+    state: { host: "root@vm", agent: { agentWallet: OPERATOR, pqPk: "0x" + "00".repeat(1312) } },
+    operator: OPERATOR, operatorKey: OPKEY, shellQuote: (s) => s, spawnArgsForShell: () => "", log: (msg) => logs.push(msg),
+    ask: async (message) => { assert.match(message, /Create the H1 proposal as guardian/); return ++prompts === 1 ? "n" : "y"; },
+    keydLib: async () => ({ feeCaps: async () => ({ maxFeePerGas: 1n }) }),
+    c: {
+      call: async (to, data) => {
+        assert.equal(to, DEPLOY.multisig);
+        assert.equal(data, encodeStatic("isMember(address)", OPERATOR));
+        return number(member ? 1 : 0);
+      },
+      rpc: async () => "0x0",
+    },
+    sleep: async () => { ctx.c.rpc = async () => "0x1e8480"; },
+    spawn: (cmd, args, opts) => {
+      proposed++;
+      assert.equal(cmd, "bash");
+      assert.equal(args[1], "identity");
+      assert.equal(opts.env.DEPLOYER_KEY_FILE, join(dir, "identity.key"));
+      return { code: 0, stdout: "H1 humanSPP id 19\nH1 multisig sub-proposal id 20", stderr: "" };
+    },
+  };
+  const step = steps.find((s) => s.id === "governance");
+  await assert.rejects(step.run(ctx), /is not a guardian/);
+  member = true;
+  await assert.rejects(step.run(ctx), /Guardian transaction cancelled/);
+  assert.equal(proposed, 0);
+  await assert.rejects(step.run(ctx), (err) => err instanceof Pending && /proposal created/.test(err.message));
+  assert.match(logs.join("\n"), /Fund the guardian wallet/);
+  assert.match(logs.join("\n"), /Received gas on the guardian wallet/);
+  assert.deepEqual(ctx.state.proposal, { humanSppId: "19", multisigSubId: "20" });
+  assert.equal(proposed, 1);
+});
+
 test("full up pays from ETH, waits for Aleph credits, then resumes without repeating payments", async () => {
   const dir = mkdtempSync(join(tmpdir(), "up-")), logs = [];
   const keyFile = join(dir, "identity.key");
@@ -443,10 +483,10 @@ test("full up pays from ETH, waits for Aleph credits, then resumes without repea
   let registered = false, commitmentAt = 0n, approved = 0n, finishedGovernance = false, relayWallet = number(0);
   let now = 1000n, probes = 0, creates = 0, installedKey, sentFloat = false, verified = false, addressSet = false;
   const payments = [];
-  let creditsIndexed = false, usdc = 0n;
+  let creditsIndexed = false, guardianReady = false, usdc = 0n;
   const restore = stubRpc({
     eth_chainId: "0xaa36a7",
-    eth_getBalance: ([address]) => address === operator || (address === vmWallet && !sentFloat) ? "0x0" : "0x16345785d8a0000",
+    eth_getBalance: ([address]) => (address === operator && !guardianReady) || (address === vmWallet && !sentFloat) ? "0x0" : "0x16345785d8a0000",
     eth_getBlockByNumber: () => ({ timestamp: "0x1000" }), eth_getLogs: [],
     eth_getTransactionReceipt: () => ({
       logs: [{ address: DEPLOY.agentSeat, topics: [keccak256("PQAttested(address,bytes32,bytes32)"), word(vmWallet), keccak256("everfleet arm-check v1")] }],
@@ -457,6 +497,7 @@ test("full up pays from ETH, waits for Aleph credits, then resumes without repea
         "pqPkHash()": finishedGovernance ? agent.pqPkHash : number(0),
         "getAgentWallet(uint256)": finishedGovernance ? word(vmWallet) : number(0),
         "agentWallet()": relayWallet, "setAgentWallet(address)": "0x", "paused()": number(0), "attestPQ(bytes32,bytes,uint64)": number(1),
+        "isMember(address)": number(1),
       };
       return Object.entries(responses).find(([s]) => data.startsWith(selector(s)))?.[1];
     },
@@ -603,6 +644,7 @@ test("full up pays from ETH, waits for Aleph credits, then resumes without repea
     assert.match(logs.join("\n"), /Send at least 0\.016 test ETH to 0x[bB]{40} on Ethereum Sepolia \(chain ID 11155111\)/);
     assert.equal(creates, 1);
     options.opt["dao-gas-sponsor-key-file"] = sponsorFile;
+    guardianReady = true;
     assert.equal(await up(options), EXIT.pending, logs.join("\n"));
     assert.match(logs.join("\n"), /proposal created \(humanSPP 19/);
     finishedGovernance = true;

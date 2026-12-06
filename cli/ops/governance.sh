@@ -22,7 +22,7 @@ export PATH=$HOME/.foundry/bin:$PATH
 
 RPC=${RPC:-https://ethereum-sepolia-rpc.publicnode.com}
 DEPLOYER_KEY_FILE=${DEPLOYER_KEY_FILE:-}
-keyhex() { local f=${1:?set DEPLOYER_KEY_FILE to a guardian key file (Foundry JSON or bare 0x hex)}; if head -c1 "$f" | grep -q "{"; then jq -r '.data[0].private_key' "$f"; else tr -d "[:space:]" < "$f"; fi; }
+SIGNER="$(dirname "$0")/governance-signer.mjs"
 AGENT_KEY_FILE=${AGENT_KEY_FILE:-}   # only for the legacy local-key flow; `everfleet up` uses AGENT_ADDRESS/AGENT_PQ_PK instead
 DRY=0; [[ " $* " == *" --dry-run "* ]] && DRY=1
 FROM_UNLOCKED=${FROM_UNLOCKED:-}   # fork rehearsal: send as this address with --unlocked
@@ -67,10 +67,18 @@ ACT_T='(address,uint256,bytes)[]'
 
 send() { # send <to> <sig> args...
   if [[ -n $FROM_UNLOCKED ]]; then cast send --rpc-url "$RPC" --from "$FROM_UNLOCKED" --unlocked --json "$@"
-  else cast send --rpc-url "$RPC" --private-key "$(keyhex "$DEPLOYER_KEY_FILE")" --json "$@"; fi
+  else
+    local to=$1 data raw
+    shift
+    data=$(cast calldata "$@")
+    raw=$(node "$SIGNER" "$DEPLOYER_KEY_FILE" "$to" "$data" "$RPC")
+    cast publish --rpc-url "$RPC" --json "$raw"
+  fi
 }
-me() { if [[ -n $FROM_UNLOCKED ]]; then echo "$FROM_UNLOCKED"; else true; fi; }
-sender() { local a; a=$(me); [[ -n $a ]] && echo "$a" || cast wallet address --private-key "$(keyhex "$DEPLOYER_KEY_FILE")"; }
+sender() {
+  if [[ -n $FROM_UNLOCKED ]]; then echo "$FROM_UNLOCKED"
+  else node "$SIGNER" "$DEPLOYER_KEY_FILE"; fi
+}
 proposal_topic() {
   local event; event=$(cast sig-event 'ProposalCreated(uint256,address,uint64,uint64,bytes,(address,uint256,bytes)[],uint256)')
   jq -er --arg a "$1" --arg event "$event" '
