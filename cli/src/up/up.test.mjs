@@ -86,7 +86,7 @@ test("dry-run: checks availability and the plan without writing local state or c
   try {
     const spawn = (cmd, args) => { calls.push(cmd); return cmd === "ssh" && args[0] === "-Q" ? { code: 0, stdout: `${KEX_MLKEM}\n`, stderr: "" } : { code: cmd === "which" ? 1 : 0, stdout: "", stderr: "OpenSSH_9.9p1" }; };
     const code = await up({ name: "homie", opt: { ens: ENS, "state-dir": dir, "operator-key-file": keyFile, "venice-key-file": venice, host: "root@h" }, deployment: DEPLOY, rpc: "http://stub", log: (l) => logs.push(l), spawn,
-      keydLib: { addressOf: () => OPERATOR } });
+      keydLib: { addressOf: () => OPERATOR, feeCaps: async () => ({ maxFeePerGas: 1n }) } });
     assert.equal(code, EXIT.ok, logs.join("\n"));
     assert.ok(logs.some((l) => /dry-run/.test(l)) && logs.some((l) => /would run: agent VM/.test(l)));
     assert.deepEqual([...new Set(calls)].sort(), ["ssh", "which"]); // only `ssh -Q kex`, `ssh -V`, `which aleph`
@@ -100,7 +100,8 @@ test("preflight fails closed when the SSH client lacks ML-KEM", async () => {
   const keyFile = join(dir, "op.json"), venice = join(dir, "venice.key");
   writeFileSync(keyFile, JSON.stringify({ data: [{ private_key: "0x" + "22".repeat(32) }] }), { mode: 0o600 });
   writeFileSync(venice, "sk-test", { mode: 0o644 });
-  const restore = stubRpc({ eth_chainId: "0xaa36a7", eth_getBalance: "0x0", eth_call: () => word(DEPLOY.dao) });
+  const restore = stubRpc({ eth_chainId: "0xaa36a7", eth_getBalance: "0x0", eth_call: () => word(DEPLOY.dao),
+    eth_getBlockByNumber: () => ({ baseFeePerGas: "0x1" }), eth_maxPriorityFeePerGas: "0x1" });
   try {
     const spawn = (cmd, args) => (args[0] === "-Q" ? { code: 0, stdout: `${KEX_SNTRUP}\n`, stderr: "" } : { code: 1, stdout: "", stderr: "" });
     const code = await up({ name: "homie", opt: { ens: ENS, "state-dir": dir, "operator-key-file": keyFile, "venice-key-file": venice, host: "root@h" }, deployment: DEPLOY, rpc: "http://stub", log: (l) => logs.push(l), spawn,
@@ -205,7 +206,8 @@ test("down: stops (and keeps state) if the erase fails, so billing is not silent
 
 test("first armed run keeps the same 0600 identity wallet while waiting for funds", async () => {
   const dir = mkdtempSync(join(tmpdir(), "up-")), logs = [];
-  const restore = stubRpc({ eth_chainId: "0xaa36a7", eth_getBalance: "0x0", eth_call: () => word(DEPLOY.dao) });
+  const restore = stubRpc({ eth_chainId: "0xaa36a7", eth_getBalance: "0x0", eth_call: () => word(DEPLOY.dao),
+    eth_getBlockByNumber: () => ({ baseFeePerGas: "0x1" }), eth_maxPriorityFeePerGas: "0x1" });
   const spawn = (cmd, args) => ({ code: 0, stdout: cmd === "ssh" && args[0] === "-Q" ? `${KEX_MLKEM}\n` : "", stderr: "OpenSSH_9.9" });
   const options = { name: "homie", opt: { arm: true, ens: ENS, "state-dir": dir, host: "root@h" }, deployment: DEPLOY, rpc: "http://stub", log: (l) => logs.push(l), spawn };
   try {
@@ -285,6 +287,9 @@ test("full up resumes after governance with the same ENS, Aleph VM and user-supp
   const restore = stubRpc({
     eth_chainId: "0xaa36a7", eth_getBalance: ([address]) => address !== vmWallet || sentFloat ? "0x16345785d8a0000" : "0x0",
     eth_getBlockByNumber: () => ({ timestamp: "0x1000" }), eth_getLogs: [],
+    eth_getTransactionReceipt: () => ({
+      logs: [{ address: DEPLOY.agentSeat, topics: [keccak256("PQAttested(address,bytes32,bytes32)"), word(vmWallet), keccak256("everfleet arm-check v1")] }],
+    }),
     eth_call: ([{ data }]) => {
       const responses = {
         "ownerOf(uint256)": word(DEPLOY.dao), "agentId()": number(finishedGovernance ? DEPLOY.agentId : 0),
@@ -347,13 +352,16 @@ test("full up resumes after governance with the same ENS, Aleph VM and user-supp
       if (command.includes("mktemp /run/keyd/venice")) { installedKey = opts.input; return done(); }
       if (command.includes("hermes-run chat")) return done("READY");
       if (command.includes("keyd pq-sign")) return done('{"pkSigMsg":"0x01"}');
-      if (command.includes("keyd send")) return done('{"hash":"0x123","status":"success","gasUsed":"13000000"}');
+      if (command.includes("keyd send")) {
+        assert.match(command, / 16000000$/);
+        return done('{"hash":"0x123","status":"success","gasUsed":"13000000"}');
+      }
       return done();
     }
     assert.fail(`unexpected process ${cmd}: ${args}`);
   };
   const keydLib = {
-    addressOf, sendWith: async (_key, to, data) => {
+    addressOf, feeCaps: async () => ({ maxFeePerGas: 1_000_000_000n }), sendWith: async (_key, to, data, _rpc, value) => {
       const tx = data.slice(0, 10);
       if (tx === selector("commit(bytes32)")) commitmentAt = now;
       else if (tx === selector("approve(address,uint256)")) approved = true;
@@ -366,7 +374,10 @@ test("full up resumes after governance with the same ENS, Aleph VM and user-supp
         assert.ok(registered);
         addressSet = true;
       } else if (tx === selector("setAgentWallet(address)")) relayWallet = word(vmWallet);
-      else if (to === vmWallet) sentFloat = true;
+      else if (to === vmWallet) {
+        assert.equal(value, 16_000_000_000_000_000n);
+        sentFloat = true;
+      }
       else assert.fail(`unexpected transaction ${tx}`);
       return { status: "success", hash: "0x123" };
     },

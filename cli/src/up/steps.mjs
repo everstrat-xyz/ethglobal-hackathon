@@ -7,6 +7,7 @@
 // A step returns nothing on success, or throws. `pending(msg)` stops the run cleanly (exit 3) when the next
 // move belongs to humans (the DAO proposal), not to this tool.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import { join, resolve } from "node:path";
 import { keccak256, encodeStatic, selector, decodeAddress, decodeUint, decodeWord, sameAddr, strip, word } from "../chain.mjs";
@@ -23,6 +24,8 @@ const VM_DIR = resolve(HERE, "../../vm");
 const GOVERNANCE = resolve(HERE, "../../ops/governance.sh");
 const SKILL_DIR = resolve(HERE, "../../../skill");
 export const ARM_CHECK_DIGEST = keccak256("everfleet arm-check v1");
+const ATTEST_EVENT = keccak256("PQAttested(address,bytes32,bytes32)");
+const ATTEST_GAS = 16_000_000n;
 
 const ethToWei = (s) => BigInt(Math.round(Number(s) * 1e9)) * 10n ** 9n;
 const fmtEth = (wei) => (Number(wei) / 1e18).toFixed(4);
@@ -87,7 +90,7 @@ export const steps = [
         ctx.log(`    would create the permanent wallet for ${plan.name} at ${path} and register the name`);
         return;
       }
-      const { addressOf, newWalletKey } = await ctx.keydLib();
+      const { addressOf, newWalletKey, feeCaps } = await ctx.keydLib();
       if (!existing) {
         writeFileSync(path, "0x" + Buffer.from(newWalletKey()).toString("hex") + "\n", { mode: 0o600, flag: "wx" });
       }
@@ -112,7 +115,10 @@ export const steps = [
       }
       const bal = await balanceOf(ctx, ctx.operator);
       const agentBalance = ctx.state.agent ? await balanceOf(ctx, ctx.state.agent.agentWallet) : 0n;
-      const need = (agentBalance < ctx.floatWei ? ctx.floatWei - agentBalance : 0n) + ethToWei("0.005");
+      const { maxFeePerGas } = await feeCaps(ctx.c.rpc);
+      const attestReserve = ATTEST_GAS * maxFeePerGas;
+      ctx.fundWei = attestReserve > ctx.floatWei ? attestReserve : ctx.floatWei;
+      const need = (agentBalance < ctx.fundWei ? ctx.fundWei - agentBalance : 0n) + ethToWei("0.005");
       const waiting = [];
       if (bal < need) waiting.push(`add at least ${fmtEth(need - bal)} Sepolia ETH for gas and the VM wallet's float`);
       if (!opt.host && !hasVm(ctx) && !ctx.state.vmId) {
@@ -198,7 +204,11 @@ export const steps = [
   },
   {
     id: "bootstrap", title: "bootstrap VM: pinned Node, keyd, Hermes (pinned commit) with the Everhomie persona and skill", needsVm: true,
-    async done(ctx) { return R(ctx, "test -x /usr/local/bin/keyd && test -x /usr/local/bin/hermes-run && test -x \"$(command -v hermes)\"").code === 0 ? "keyd + hermes present" : false; },
+    async done(ctx) {
+      const keydHash = createHash("sha256").update(readFileSync(join(VM_DIR, "keyd.mjs"))).digest("hex");
+      const r = R(ctx, 'test -x /usr/local/bin/keyd && test -x /usr/local/bin/hermes-run && PATH="$HOME/.local/bin:$PATH" command -v hermes >/dev/null && sha256sum /opt/keyd/keyd.mjs');
+      return r.code === 0 && r.stdout.split(/\s/)[0] === keydHash ? "current keyd + Hermes launcher present" : false;
+    },
     async run(ctx) {
       const tar = ok(ctx.spawn("bash", ["-o", "pipefail", "-c",
         'tar -czf - -C "$1" keyd.mjs package.json package-lock.json hermes -C "$2/skills" dao-liquidity-planner -C "$2/examples" dao.sepolia.json | base64',
@@ -257,13 +267,16 @@ mv "$tmp" /run/keyd/venice`, { input: key }), "install Venice key");
   },
   {
     id: "fund", title: "gas float to the agent wallet", needsAgent: true,
-    async done(ctx) { const b = await balanceOf(ctx, ctx.state.agent.agentWallet); return b >= ctx.floatWei ? `${fmtEth(b)} ETH` : false; },
+    async done(ctx) { const b = await balanceOf(ctx, ctx.state.agent.agentWallet); return b >= ctx.fundWei ? `${fmtEth(b)} ETH` : false; },
     async run(ctx) {
       const { sendWith } = await ctx.keydLib();
       const to = ctx.state.agent.agentWallet;
-      const res = await sendWith(ctx.operatorKey, to, "0x", ctx.rpc, ctx.floatWei - (await balanceOf(ctx, to)));
+      const balance = await balanceOf(ctx, to);
+      if (balance >= ctx.fundWei) return;
+      const topUp = ctx.fundWei - balance;
+      const res = await sendWith(ctx.operatorKey, to, "0x", ctx.rpc, topUp);
       if (res.status !== "success") throw new Error(`funding tx ${res.hash} ${res.status}`);
-      ctx.log(`    funded ${to} ${fmtEth(ctx.floatWei)} ETH, tx ${res.hash}`);
+      ctx.log(`    funded ${to} ${fmtEth(topUp)} ETH, tx ${res.hash}`);
     },
   },
   {
@@ -310,7 +323,7 @@ mv "$tmp" /run/keyd/venice`, { input: key }), "install Venice key");
     id: "attest", title: "first attestPQ from the VM: the arm condition", needsAgent: true,
     async done(ctx) {
       const logs = await ctx.c.logs({ address: ctx.d.agentSeat, fromBlock: "0x" + (ctx.d.agentSeatDeployedBlock ?? 0).toString(16), toBlock: "latest",
-        topics: [keccak256("PQAttested(address,bytes32,bytes32)"), "0x" + strip(ctx.state.agent.agentWallet).toLowerCase().padStart(64, "0")] });
+        topics: [ATTEST_EVENT, "0x" + strip(ctx.state.agent.agentWallet).toLowerCase().padStart(64, "0")] });
       return logs.length ? `${logs.length} PQAttested log(s)` : false;
     },
     async run(ctx) {
@@ -323,10 +336,18 @@ mv "$tmp" /run/keyd/venice`, { input: key }), "install Venice key");
       const deadline = chainNow + 600;
       const data = selector("attestPQ(bytes32,bytes,uint64)") + strip(ARM_CHECK_DIGEST) + word(96) + word(deadline) + word(msg.length)
         + msg.toString("hex").padEnd(Math.ceil(msg.length / 32) * 64, "0");
-      const sim = decodeUint(await ctx.c.call(ctx.d.agentSeat, data, a.agentWallet));
+      // The verifier runs in a low-level call, so eth_estimateGas can "succeed" after it runs out of gas and returns false.
+      const sim = decodeUint(await ctx.c.rpc("eth_call", [{
+        from: a.agentWallet, to: ctx.d.agentSeat, data, gas: "0x" + ATTEST_GAS.toString(16),
+      }, "latest"]));
       if (sim !== 1n) throw new Error("attestPQ would return false: the on-chain verifier rejects the VM's signature");
-      const res = JSON.parse(ok(R(ctx, `KEYD_DIR=/run/keyd keyd send ${ctx.d.agentSeat} ${data} ${ctx.rpc}`, { timeout: 300000 }), "keyd send").stdout);
+      const res = JSON.parse(ok(R(ctx, `KEYD_DIR=/run/keyd keyd send ${ctx.d.agentSeat} ${data} ${ctx.rpc} ${ATTEST_GAS}`, { timeout: 300000 }), "keyd send").stdout);
       if (res.status !== "success") throw new Error(`attestPQ tx ${res.hash} ${res.status}`);
+      const receipt = await ctx.c.rpc("eth_getTransactionReceipt", [res.hash]);
+      if (!receipt?.logs?.some((entry) => sameAddr(entry.address, ctx.d.agentSeat) && entry.topics[0] === ATTEST_EVENT
+        && sameAddr(decodeAddress(entry.topics[1]), a.agentWallet) && entry.topics[2] === ARM_CHECK_DIGEST)) {
+        throw new Error(`attestPQ tx ${res.hash} did not emit PQAttested`);
+      }
       ctx.log(`    attestPQ tx ${res.hash}, gas ${res.gasUsed}`);
     },
   },

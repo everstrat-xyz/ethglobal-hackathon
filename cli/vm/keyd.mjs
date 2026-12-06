@@ -7,7 +7,7 @@
 //   keyd init                       → {"agentWallet","pqAlg","pqPk","pqPkHash"}
 //   keyd consent <typed.json>       → 0x… 65-byte signature over the EIP-712 AgentWalletSet message
 //   keyd pq-sign <digest>           → {"pkSigMsg": "0x" + pk ‖ sig ‖ digest}  (attestPQ calldata arg)
-//   keyd send <to> <data> <rpc>     → signs an EIP-1559 tx with K_ae, broadcasts it, prints {"hash","status"}
+//   keyd send <to> <data> <rpc> [gas-limit] → signs and broadcasts an EIP-1559 tx with K_ae
 //
 // Env: KEYD_DIR (default /run/keyd). Run `npm ci` in this directory first.
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -96,18 +96,31 @@ async function rpc(url, method, params) {
   return r.result;
 }
 
-export const send = (to, data, url, value = 0n) => sendWith(load().ec, to, data, url, value);
+export const send = (to, data, url, value = 0n, gasLimit) => sendWith(load().ec, to, data, url, value, gasLimit);
+
+export async function feeCaps(request) {
+  const [block, priority] = await Promise.all([
+    request("eth_getBlockByNumber", ["latest", false]),
+    request("eth_maxPriorityFeePerGas", []).catch(() => "0x3b9aca00"),
+  ]);
+  const maxPriorityFeePerGas = BigInt(priority);
+  return { maxPriorityFeePerGas, maxFeePerGas: BigInt(block.baseFeePerGas ?? "0x0") * 2n + maxPriorityFeePerGas };
+}
 
 /** Sign with a given secp256k1 key (also used by the operator side of `everfleet up`, in-process: no key on any argv). */
-export async function sendWith(ec, to, data, url, value = 0n) {
+export async function sendWith(ec, to, data, url, value = 0n, gasLimit) {
   const from = addressOf(ec);
-  const [chainId, nonce, block, prio] = await Promise.all([
+  const [chainId, nonce, fees] = await Promise.all([
     rpc(url, "eth_chainId", []), rpc(url, "eth_getTransactionCount", [from, "pending"]),
-    rpc(url, "eth_getBlockByNumber", ["latest", false]), rpc(url, "eth_maxPriorityFeePerGas", []).catch(() => "0x3b9aca00")]);
-  const gas = BigInt(await rpc(url, "eth_estimateGas", [{ from, to, data, value: "0x" + BigInt(value).toString(16) }]));
+    feeCaps((method, params) => rpc(url, method, params)),
+  ]);
+  if (gasLimit === undefined) {
+    const estimate = BigInt(await rpc(url, "eth_estimateGas", [{ from, to, data, value: "0x" + BigInt(value).toString(16) }]));
+    gasLimit = estimate + estimate / 5n;
+  }
   const tx = {
-    chainId: BigInt(chainId), nonce: BigInt(nonce), gas: gas + gas / 5n, to, data, value,
-    maxPriorityFeePerGas: BigInt(prio), maxFeePerGas: BigInt(block.baseFeePerGas ?? "0x0") * 2n + BigInt(prio),
+    chainId: BigInt(chainId), nonce: BigInt(nonce), gas: gasLimit, to, data, value,
+    ...fees,
   };
   const hash = await rpc(url, "eth_sendRawTransaction", [signTx(tx, ec)]);
   for (let i = 0; i < 90; i++) {
@@ -134,7 +147,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     if (cmd === "init") console.log(JSON.stringify(init()));
     else if (cmd === "consent") console.log(consent(JSON.parse(readFileSync(arg ?? 0, "utf8"))));
     else if (cmd === "pq-sign") console.log(JSON.stringify(pqSign(arg)));
-    else if (cmd === "send") console.log(JSON.stringify(await send(arg, process.argv[4], process.argv[5])));
-    else { console.error("usage: keyd init | consent <typed.json> | pq-sign <digest> | send <to> <data> <rpc>"); process.exit(2); }
+    else if (cmd === "send") console.log(JSON.stringify(await send(arg, process.argv[4], process.argv[5], 0n, process.argv[6] === undefined ? undefined : BigInt(process.argv[6]))));
+    else { console.error("usage: keyd init | consent <typed.json> | pq-sign <digest> | send <to> <data> <rpc> [gas-limit]"); process.exit(2); }
   } catch (e) { console.error(`keyd: ${e.message}`); process.exit(1); }
 }

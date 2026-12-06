@@ -45,7 +45,7 @@ The first armed run creates `.everfleet/homie/identity.key` with mode 0600 and p
 | 7 | `venice` | Sends the inference key over stdin, probes Venice, then installs it at `/run/keyd/venice` on tmpfs. | matching key present on VM |
 | 8 | `agent` | Smoke test on the VM: `hermes-run` must answer `READY` through Venice and the skill must be installed. | never |
 | 9 | `identity` | Confirms the ERC-8004 identity is DAO-owned. It does not register new identities. | never |
-| 10 | `fund` | Sends the gas float (`--float`, default 0.01 ETH; `attestPQ` is ~13M gas, so check the gas price: about 0.00003 ETH at 0.002 gwei) to the agent wallet. | balance ≥ float |
+| 10 | `fund` | Tops up the VM wallet to its gas float (`--float`, default 0.01 ETH) or the fee cap for the first PQ attestation, whichever is higher. | wallet already holds the required float |
 | 11 | `governance` | Runs `ops/governance.sh identity`: creates the humanSPP proposal (wallet consent signed in the VM, seat swap, keys, ENS key records). **Stops with exit 3** until humans execute it. | seat already bound to the VM's keys |
 | 12 | `relay` | A guardian transaction: `GuardianRelay.setAgentWallet`, so the agent can self-pause. | relay already lists the wallet |
 | 13 | `attest` | The VM signs a digest with ML-DSA; the agent wallet sends `attestPQ`. Then `verify` runs. | `PQAttested` already logged |
@@ -73,9 +73,9 @@ Exit codes are 0 for success, 1 for failure, 2 for usage, and 3 when funding, EN
 
 Rehearsed against a Sepolia fork with a local `sshd` standing in for the VM: [`docs/evidence/up-fork-rehearsal.md`](../docs/evidence/up-fork-rehearsal.md). `keyd`'s address, EIP-712 consent signature and signed transactions are tested byte-for-byte against `cast`, and its ML-DSA signature is accepted by the live Sepolia verifier.
 
-Also verified: Hermes with this exact config and persona, in a throwaway home, answered through Venice and ran the skill's validator against the live Sepolia envelope (V1–V6 pass). The Aleph flow is tested against a fake `aleph` CLI, using the flags from Aleph's CLI documentation.
+The Ethereum Mainnet fork rehearsal registered a new ENS name, deployed its wallet-owned resolver, and verified the address record. The Sepolia fork ran the DAO approvals, relay update, and real ML-DSA attestation with a simulated VM and Venice connection. Final verification passed 17/17 checks. The native Aleph CLI also returned live pricing and built an instance creation message in dry-run mode.
 
-Not verified: a real Aleph instance (no funded account yet), `bootstrap.sh` on a real VM, ML-KEM (needs OpenSSH ≥ 9.9 on the operator side).
+An earlier Hermes run with this config and persona answered through Venice and ran the skill's validator against the live Sepolia envelope (V1–V6 pass). Live Aleph provisioning, `bootstrap.sh` on a real VM, and ML-KEM negotiation with that VM remain unverified.
 
 ### Running it for real
 
