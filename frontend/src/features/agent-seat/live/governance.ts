@@ -5,6 +5,7 @@ import {
   multisigAbi,
   originalDeployment,
   proposalCreated,
+  redeployedDeployment,
   relayAbi,
   sppAbi,
 } from "./contracts";
@@ -20,7 +21,7 @@ import {
 } from "./proposal";
 
 const firstBlock = BigInt(originalDeployment.daoCreatedBlock);
-const proposalSources = [deployment, originalDeployment].flatMap(
+const proposalSources = [originalDeployment, redeployedDeployment].flatMap(
   (source) =>
     [
       { address: source.multisig, kind: "multisig", deployment: source },

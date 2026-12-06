@@ -162,7 +162,7 @@ function ProposalCard({
             {kindLabels[ref.kind]} ·{" "}
             {ref.deployment.dao === deployment.dao
               ? "Current DAO"
-              : "Original DAO"}
+              : "Redeployed DAO"}
           </p>
           <h3 className="mt-1 text-xl leading-tight font-semibold wrap-break-word">
             {proposal.title}

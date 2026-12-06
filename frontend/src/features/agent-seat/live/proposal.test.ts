@@ -13,6 +13,7 @@ import {
   governanceActionAbi,
   multisigAbi,
   originalDeployment,
+  redeployedDeployment,
 } from "./contracts";
 import { parseGuardianEnsName } from "./guardian-ens";
 import {
@@ -39,7 +40,7 @@ const ref: ProposalRef = {
 
 test("the browser addresses match both Sepolia deployment manifests", () => {
   for (const [filename, source] of [
-    ["sepolia.json", deployment],
+    ["sepolia.json", redeployedDeployment],
     ["sepolia-original.json", originalDeployment],
   ] as const) {
     const manifest = JSON.parse(
@@ -105,11 +106,11 @@ test("normalizes ENS names without treating wallet addresses or URLs as names", 
   );
 });
 
-test("guardian proposal adds exactly one address through the current multisig", () => {
+test("guardian proposal adds exactly one address through the original multisig", () => {
   const candidate = "0x1111111111111111111111111111111111111111";
   const timestamp = 1_796_000_000n;
   const request = guardianProposalRequest(candidate, timestamp);
-  assert.equal(request.to, deployment.multisig);
+  assert.equal(request.to, originalDeployment.multisig);
   const proposal = decodeFunctionData({ abi: multisigAbi, data: request.data });
   assert.equal(proposal.functionName, "createProposal");
   const [metadata, actions, failures, approve, execute, start, end] =
@@ -123,7 +124,7 @@ test("guardian proposal adds exactly one address through the current multisig", 
     [0n, true, false, 0n, timestamp + 259_200n],
   );
   assert.equal(actions.length, 1);
-  assert.equal(actions[0].to, deployment.multisig);
+  assert.equal(actions[0].to, originalDeployment.multisig);
   assert.equal(actions[0].value, 0n);
   assert.deepEqual(
     decodeFunctionData({ abi: governanceActionAbi, data: actions[0].data }),
