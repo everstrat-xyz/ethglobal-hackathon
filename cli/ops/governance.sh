@@ -11,14 +11,17 @@
 #   advance <sppId>         advanceProposal (stage 0 → 1, and stage 1 → executed once the timelock passed)
 #
 # Env: RPC (default publicnode Sepolia), DEPLOYER_KEY_FILE, AGENT_KEY_FILE, NEW_SEAT (identity),
+#      AGENT_ADDRESS + AGENT_PQ_PK + AGENT_CONSENT_CMD (identity; instead of AGENT_KEY_FILE, when the agent's
+#        keys live in the VM: AGENT_CONSENT_CMD is an executable that gets the typed-data JSON path and prints
+#        the wallet's EIP-712 signature; `everfleet up` supplies all three),
 #      DEADLINE_IN (identity; seconds from now for the 8004 signature deadline, default 10800).
 # Keys are read from files and never printed. --dry-run prints calldata and eth_call results only.
 set -euo pipefail
-export PATH=/root/.foundry/bin:$PATH
+export PATH=$HOME/.foundry/bin:$PATH
 
 RPC=${RPC:-https://ethereum-sepolia-rpc.publicnode.com}
-DEPLOYER_KEY_FILE=${DEPLOYER_KEY_FILE:-/root/.hermes/keys/sepolia-deployer.json}
-AGENT_KEY_FILE=${AGENT_KEY_FILE:-/root/.hermes/keys/agent-seat.json}
+DEPLOYER_KEY_FILE=${DEPLOYER_KEY_FILE:-$HOME/.hermes/keys/sepolia-deployer.json}
+AGENT_KEY_FILE=${AGENT_KEY_FILE:-$HOME/.hermes/keys/agent-seat.json}
 DRY=0; [[ " $* " == *" --dry-run "* ]] && DRY=1
 FROM_UNLOCKED=${FROM_UNLOCKED:-}   # fork rehearsal: send as this address with --unlocked
 
@@ -72,8 +75,13 @@ cmd_repair() {
 cmd_identity() {
   : "${NEW_SEAT:?set NEW_SEAT}"
   local aw pkh node t d sig acts sub params id meta
-  aw=$(jq -r .agentWallet.address "$AGENT_KEY_FILE")
-  pkh=$(cast keccak "$(jq -r .mldsa44.publicKey "$AGENT_KEY_FILE")")
+  if [[ -n ${AGENT_ADDRESS:-} ]]; then
+    : "${AGENT_PQ_PK:?set AGENT_PQ_PK}" "${AGENT_CONSENT_CMD:?set AGENT_CONSENT_CMD}"
+    aw=$AGENT_ADDRESS; pkh=$(cast keccak "$AGENT_PQ_PK")
+  else
+    aw=$(jq -r .agentWallet.address "$AGENT_KEY_FILE")
+    pkh=$(cast keccak "$(jq -r .mldsa44.publicKey "$AGENT_KEY_FILE")")
+  fi
   node=$(cast namehash "$ENS_NAME")
   t=$(now); d=$((t + ${DEADLINE_IN:-10800}))
   local typed; typed=$(mktemp); chmod 600 "$typed"
@@ -84,7 +92,9 @@ cmd_identity() {
  "domain":{"name":"ERC8004IdentityRegistry","version":"1","chainId":11155111,"verifyingContract":"$IDR"},
  "message":{"agentId":$AGENT_ID,"newWallet":"$aw","owner":"$DAO","deadline":$d}}
 EOF
-  sig=$(cast wallet sign --private-key "$(jq -r .agentWallet.private_key "$AGENT_KEY_FILE")" --data --from-file "$typed"); rm -f "$typed"
+  if [[ -n ${AGENT_ADDRESS:-} ]]; then sig=$("$AGENT_CONSENT_CMD" "$typed")
+  else sig=$(cast wallet sign --private-key "$(jq -r .agentWallet.private_key "$AGENT_KEY_FILE")" --data --from-file "$typed"); fi
+  rm -f "$typed"
   acts="[($IDR,0,$(cast calldata 'setAgentWallet(uint256,address,uint256,bytes)' $AGENT_ID "$aw" $d "$sig")),"
   acts+="($DAO,0,$(cast calldata 'revoke(address,address,bytes32)' $ASPP $OLD_SEAT "$CP")),"
   acts+="($DAO,0,$(cast calldata 'grant(address,address,bytes32)' $ASPP "$NEW_SEAT" "$CP")),"
@@ -92,6 +102,18 @@ EOF
   acts+="($DAO,0,$(cast calldata 'grant(address,address,bytes32)' "$NEW_SEAT" $DAO "$SK")),"
   acts+="($NEW_SEAT,0,$(cast calldata 'setAgentKeys(uint256,bytes32,uint64)' $AGENT_ID "$pkh" 1)),"
   acts+="($NEW_SEAT,0,$(cast calldata 'setEnsNode(bytes32)' "$node")),"
+  if [[ -n ${AGENT_ADDRESS:-} ]]; then
+    # The agent's keys were generated in the VM, so the published ones must change with the seat:
+    # the DAO owns the resolver, and `everfleet verify` checks keccak(agent.pq.pk) == seat.pqPkHash.
+    local res name b64 calls
+    res=$(jq -r '.names["homie.everstrat-agents.eth"].resolver' "$(dirname "$0")/../../docs/evidence/ens.json")
+    name=$(node -e 'const p=process.argv[1].split(".").map(l=>Buffer.from(l));process.stdout.write("0x"+Buffer.concat([...p.flatMap(b=>[Buffer.from([b.length]),b]),Buffer.from([0])]).toString("hex"))' "$ENS_NAME")
+    b64=$(node -e 'process.stdout.write(Buffer.from(process.argv[1].slice(2),"hex").toString("base64"))' "$AGENT_PQ_PK")
+    calls="$(cast calldata 'setText(bytes,string,string)' "$name" agent.pq.pk "base64:$b64"),"
+    calls+="$(cast calldata 'setText(bytes,string,string)' "$name" agent.pq.pkhash "$pkh"),"
+    calls+="$(cast calldata 'setAddress(bytes,uint256,bytes)' "$name" 60 "$aw")"
+    acts+="($res,0,$(cast calldata 'multicall(bytes[])' "[$calls]")),"
+  fi
   # Left over from the Admin-uninstall batch: PSP still holds ROOT and APPLY_UNINSTALLATION on the DAO.
   acts+="($DAO,0,$(cast calldata 'revoke(address,address,bytes32)' $DAO $PSP "$(cast keccak ROOT_PERMISSION)")),"
   acts+="($DAO,0,$(cast calldata 'revoke(address,address,bytes32)' $DAO $PSP "$(cast keccak APPLY_UNINSTALLATION_PERMISSION)"))]"

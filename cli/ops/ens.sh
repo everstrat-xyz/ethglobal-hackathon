@@ -8,14 +8,14 @@
 # Addresses are the ENSv2 deployment the Universal Resolver uses (UR.ROOT_REGISTRY → .eth registry
 # 0xd4eb…), not the one in ENS's GitHub deployments folder. Payment is the Sepolia mock USDC with a
 # public mint, accepted by the registrar's price oracle.
-# Env: RPC, DEPLOYER_KEY_FILE, AGENT_KEY_FILE, STATE (default /root/.hermes/keys/ens-state.json, 0600),
+# Env: RPC, DEPLOYER_KEY_FILE, AGENT_KEY_FILE, STATE (default $HOME/.hermes/keys/ens-state.json, 0600),
 #      FROM_UNLOCKED (fork rehearsal only).
 set -euo pipefail
-export PATH=/root/.foundry/bin:$PATH
+export PATH=$HOME/.foundry/bin:$PATH
 RPC=${RPC:-https://ethereum-sepolia-rpc.publicnode.com}
-DEPLOYER_KEY_FILE=${DEPLOYER_KEY_FILE:-/root/.hermes/keys/sepolia-deployer.json}
-AGENT_KEY_FILE=${AGENT_KEY_FILE:-/root/.hermes/keys/agent-seat.json}
-STATE=${STATE:-/root/.hermes/keys/ens-state.json}
+DEPLOYER_KEY_FILE=${DEPLOYER_KEY_FILE:-$HOME/.hermes/keys/sepolia-deployer.json}
+AGENT_KEY_FILE=${AGENT_KEY_FILE:-$HOME/.hermes/keys/agent-seat.json}
+STATE=${STATE:-$HOME/.hermes/keys/ens-state.json}
 FROM_UNLOCKED=${FROM_UNLOCKED:-}
 DEPLOYMENT=$(dirname "$0")/../../deployments/sepolia.json
 
