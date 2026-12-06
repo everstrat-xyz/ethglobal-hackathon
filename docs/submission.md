@@ -3,7 +3,7 @@
 > Every figure below comes from a Sepolia transaction, an `eth_call`, or a fork run, as labelled. Rows for work that did not ship are absent.
 
 ## Project name
-**Everstrat AgentSeat**
+**Everhomie** (by Everstrat; on-chain component: `AgentSeat`)
 
 ## Tagline (one line)
 An AI agent with a real DAO seat: it proposes Uniswap v3 liquidity moves, and an on-chain envelope it cannot change decides what executes.

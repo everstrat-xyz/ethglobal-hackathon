@@ -1,6 +1,6 @@
-# AgentSeat: an AI agent with a seat in a DAO
+# Everhomie: your DAO's decentralized homie
 
-An AI agent proposes Uniswap v3 liquidity moves. An on-chain **envelope** the agent cannot change decides what executes, and human guardians can veto or pause it.
+Everhomie is an AI agent with a seat in your DAO (the on-chain piece is called `AgentSeat`). It proposes Uniswap v3 liquidity moves. An on-chain **envelope** the agent cannot change decides what executes, and human guardians can veto or pause it.
 
 Built for [ETHGlobal Agentic Markets](https://ethglobal.com) (Ship a Feature track), extending [Everstrat](https://everstrat.xyz). Live on **Sepolia**.
 
