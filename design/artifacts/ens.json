@@ -1,0 +1,77 @@
+{
+ "chainId": 11155111,
+ "ensVersion": "ENSv2 (Sepolia); deployment the Universal Resolver uses: UR 0x6d80F2172CFdEc5730fE683860C33d26fC42e6F1 -> ROOT_REGISTRY -> .eth PermissionedRegistry 0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4",
+ "names": {
+  "everstrat-agents.eth": {
+   "node": "0x1eb765b5eda2305bb626463a977020be17eed5666160d078d8e33b5a564073bf",
+   "registry": "0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4",
+   "tokenId": "29585859894534798543966139259855574405760497153561759912448270861390833516544",
+   "owner": "0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E",
+   "subregistry": "0x40D4641f4C8718abfa4aC0796BE9a9135Aa346c3",
+   "resolver": "0xC84CBB3b4e6011EE61398bA3016a8D99999802fA",
+   "durationSeconds": 31536000,
+   "paidWith": "8.000021 mock USDC 0x240b0316Df57887DBBE58b586508b19e633a14aa (public mint)"
+  },
+  "homie.everstrat-agents.eth": {
+   "node": "0xf5a81661ae2daff31b18bb947781a1ac93756759571151df90c08ee45f0be9f3",
+   "dnsEncoded": "0x05686f6d6965106576657273747261742d6167656e74730365746800",
+   "registry": "0x40D4641f4C8718abfa4aC0796BE9a9135Aa346c3",
+   "tokenId": "106018002606012709560678743052489121877707187251730201063923960908948487274496",
+   "owner": "0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E",
+   "resolver": "0xC84CBB3b4e6011EE61398bA3016a8D99999802fA"
+  }
+ },
+ "contracts": {
+  "ethRegistrar": "0xf633e7fc17e2bbe0d0965d18ec1821dcb754a3d3",
+  "verifiableFactory": "0xDa70306C98E97eCe36F997a21368e53298572991",
+  "subregistryImpl": "0x9BD8a88719068D09ecee662f36C0E3856708366a",
+  "resolverImpl": "0x115eb53F0c60696633855F90b138178Fb40b2b2C"
+ },
+ "records": {
+  "addr(60)": "0x163E486e0E32d5Dc87d5b4148f9E95819d1B682B (agentWallet)",
+  "agent-registration[0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e][11998]": "1",
+  "description": "Everstrat LP agent. Proposes Uniswap v3 range changes inside an on-chain envelope; humans can veto.",
+  "url": "https://github.com/everstrat-xyz/ethglobal-hackathon",
+  "agent.dao": "eip155:11155111:0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E",
+  "agent.seat": "eip155:11155111:0x440222fF586178f5C531b08907CA926000fce620",
+  "agent.envelope": "eip155:11155111:0xeccf081d72E4E36f570B9da0660125eD7A5cf849",
+  "agent.pq.alg": "ML-DSA-44",
+  "agent.pq.mode": "enforced",
+  "agent.pq.pk": "base64:<1312-byte ML-DSA-44 public key; keccak = agent.pq.pkhash>",
+  "agent.pq.pkhash": "0x157c253d5fc1b29e28d09b7e988e8f70b819ee1dda94b99ce0a505cfbdfb95b4",
+  "agent.pq.epoch": "1"
+ },
+ "notSet": {
+  "agent.ssh.hostkey / agent.ssh.kex": "no agent host exists (everfleet up has not run: no Aleph credentials or CLI on the operator host); a host key is only meaningful for the VM that holds the agent keys",
+  "agent.tee / agent.tee.report": "no TEE instance (G2 artifact tee-kind.json absent)"
+ },
+ "control": {
+  "operatorRolesAfter": {
+   "parent": "0",
+   "subregistryRoot": "0",
+   "resolverRoot": "0"
+  },
+  "dao": "holds the 2LD token (roles move with it), root roles on the subregistry and the resolver; record changes are DAO proposals",
+  "limits": [
+   "homie transfers need unsafeTransfer while the subregistry is not emancipated (PermissionedRegistry L530-531)",
+   "the 2LD token carries no renew/unregister roles (ETHRegistrar REGISTRATION_ROLE_BITMAP); anyone can renew through ETHRegistrar.renew"
+  ]
+ },
+ "txs": {
+  "usdc.mint": "0x5f0b45db5948ee24f4b57bc34d9824312e716b8469322b9079a859a20490abb6",
+  "usdc.approve": "0x766c8c8af5d13c4313420a9d446013fa4f84946f7bf0b98b7ee06f763d77d2f2",
+  "subregistry.deploy": "0x989432046c4af50bc80132f5143169bb43b217f0412b17cbaf3420abb31b5390",
+  "resolver.deploy": "0x43b604993d3855f31764a43f50d8dc52f3269240d0dbf17d3ab9c6330686fc0b",
+  "commit": "0xbe726e30668fd945ddb91d25ee5d71cf713e8f7e68a7ae14b62d2e7d2284260d",
+  "register": "0x256c1dce1e2ae0ead097ea49291dfa9878000a4df9eb32f439b651d6c29f848b",
+  "subregistry.setParent": "0xf4d719b66a9f75c294eef065ff1f09e488db4e13a9216e4b2f1795a7e7ac8635",
+  "homie.register": "0x7abf8a98f84f3aee3b55789f20b41cecf4d1e3993105b3b3e0e1912868a82718",
+  "records.multicall": "0x257d01fd25cc77e3366ed4667f45cbcc1fbd66701eb657455f015e6b7767fcb8",
+  "2ld.transferToDao": "0xcfe95bc3833802503e52c13c7c00e41cd1570ea82e4857a4b4162971abe1320f",
+  "subregistry.grantRootToDao": "0xe41800158f39109535c5b80b760e1a2278675c257e02786fb694c807b65577ac",
+  "subregistry.revokeRootFromOperator": "0xd091ea90aff74fba2f1f80bfb037726e6a31a0e7776bdff7095d5a7ef38f52fe",
+  "resolver.grantRootToDao": "0x27dc34d5b1868a48f75a5519491a6b52d24f68dbcf7daa500227b75dada90c32",
+  "resolver.revokeRootFromOperator": "0xc690fb1ad89ca1553eefbc2cc2ef5c3a2ab59c44bfd4483030d867e8db2d7b79"
+ },
+ "script": "repo/agent-seat/scripts/ops/ens.sh (rehearsed on an anvil fork before the Sepolia run)"
+}

@@ -5,7 +5,7 @@
 #             and give human stage 0 a real approval window. Without both, humanSPP.createProposal
 #             reverts (DaoUnauthorized) or opens a sub-proposal that closes in its creation block.
 #   identity  humanSPP proposal H1: 8004 setAgentWallet, swap AgentSeat (old seat's verifier address
-#             holds no verifier code), keys, ENS node.
+#             holds no verifier code), keys, ENS node, drop the PSP's leftover ROOT/APPLY_UNINSTALLATION.
 #   approve-sub <sppId>     approve the Multisig sub-proposal of a humanSPP proposal
 #   status <sppId>          SPP state, sub-proposal approvals, execute window
 #   advance <sppId>         advanceProposal (stage 0 → 1, and stage 1 → executed once the timelock passed)
@@ -28,6 +28,7 @@ ASPP=0x82A9dA2412b110F021bd0d9f03d315Ecb0A594FF
 MS=0x74aB64373CEc06C74Ff7b7c0613F97d147a5551E
 OLD_SEAT=0x12Edcc80763f9B3D4Fd254c860aF301C589F3811
 IDR=0x8004A818BFB912233c491871b3d84c89A494BD9e
+PSP=0xC24188a73dc09aA7C721f96Ad8857B469C01dC9f
 AGENT_ID=11998
 ENS_NAME=${ENS_NAME:-homie.everstrat-agents.eth}
 STAGE0_VOTE=${STAGE0_VOTE:-259200}   # 3 days to collect Multisig approvals (< maxAdvance 7 days)
@@ -90,8 +91,11 @@ EOF
   acts+="($DAO,0,$(cast calldata 'revoke(address,address,bytes32)' $OLD_SEAT $DAO "$SK")),"
   acts+="($DAO,0,$(cast calldata 'grant(address,address,bytes32)' "$NEW_SEAT" $DAO "$SK")),"
   acts+="($NEW_SEAT,0,$(cast calldata 'setAgentKeys(uint256,bytes32,uint64)' $AGENT_ID "$pkh" 1)),"
-  acts+="($NEW_SEAT,0,$(cast calldata 'setEnsNode(bytes32)' "$node"))]"
-  meta=0x$(printf '%s' "{\"title\":\"H1 agent identity + seat swap\",\"agentId\":$AGENT_ID,\"agentWallet\":\"$aw\",\"newSeat\":\"$NEW_SEAT\",\"pqPkHash\":\"$pkh\",\"ensNode\":\"$node\",\"walletSigDeadline\":$d}" | od -An -tx1 | tr -d ' \n')
+  acts+="($NEW_SEAT,0,$(cast calldata 'setEnsNode(bytes32)' "$node")),"
+  # Left over from the Admin-uninstall batch: PSP still holds ROOT and APPLY_UNINSTALLATION on the DAO.
+  acts+="($DAO,0,$(cast calldata 'revoke(address,address,bytes32)' $DAO $PSP "$(cast keccak ROOT_PERMISSION)")),"
+  acts+="($DAO,0,$(cast calldata 'revoke(address,address,bytes32)' $DAO $PSP "$(cast keccak APPLY_UNINSTALLATION_PERMISSION)"))]"
+  meta=0x$(printf '%s' "{\"title\":\"H1 agent identity + seat swap + PSP cleanup\",\"agentId\":$AGENT_ID,\"agentWallet\":\"$aw\",\"newSeat\":\"$NEW_SEAT\",\"pqPkHash\":\"$pkh\",\"ensNode\":\"$node\",\"walletSigDeadline\":$d}" | od -An -tx1 | tr -d ' \n')
   params="[[$(cast abi-encode 'f(uint256,bool,bool)' 0 false false)]]"
   echo "agentWallet $aw  pqPkHash $pkh  ensNode $node"
   echo "8004 signature deadline $d ($(date -u -d @$d +%FT%TZ)); execute window [$((d-300)), $d]"
