@@ -6,6 +6,23 @@ Built for [ETHGlobal Agentic Markets](https://ethglobal.com) (Ship a Feature tra
 
 > **Where it stands (6 Dec 2026).** The DAO, the contracts, the ERC-8004 identity and the ENS name are live. The agent cannot propose yet: two governance proposals (P1, then H1) still have to execute. [Details](#status).
 
+## What Everhomie is
+
+Everhomie lets a DAO hand liquidity management to an AI agent without trusting it. The agent drafts **on-chain proposals** (today: opening Uniswap v3 positions, and adding or removing strategies). The DAO's own rules decide whether each one executes.
+
+It ships as four parts that work together:
+
+| Part | Kind | What it does |
+|---|---|---|
+| [`skill/`](skill) | **Skills library** | An agent skill (`dao-liquidity-planner`, built on Uniswap's `liquidity-planner`) that turns "put 0.05 WETH into a WETH/USDC range around the current price" into a strict, schema-checked intent, compiles it to DAO proposal calldata, and validates it against the live on-chain limits before anything is signed. The agent shows humans a diff of numbers read from chain, never a raw calldata blob. |
+| [`cli/`](cli) | **CLI tool** (`everfleet`) | Stands an agent up (`up`: funded wallet, VM, keys, identity, DAO proposal, first attestation), and lets anyone check it (`verify`, `audit-permissions`) or stop it (`pause`). |
+| [`contracts/`](contracts) | **On-chain rules** | The agent's DAO seat, the execution envelope, the guardian veto and pause, and the post-quantum signature check. |
+| [`frontend/`](frontend) | **Web demo** | A browser walkthrough of the flow: agent proposal, guardian veto and pause, DAO governance. It runs on sample data and does not touch a chain. |
+
+**What a DAO gets:** an agent that can propose liquidity moves around the clock, and a hard limit on the damage it can do. The limits (allowed pools, recipient, range width, price sanity, spend budget) are enforced on-chain at execution, and only the DAO's human pipeline can change them.
+
+**What it does not do yet:** it opens positions and manages strategy entries; it does not yet compile rebalances, fee collection or position closes into proposals. The web demo is a simulation, and the live agent is not running until the governance proposals below execute.
+
 ## Try it in 60 seconds
 
 No install, no keys, no wallet. Needs Node ≥ 20.
