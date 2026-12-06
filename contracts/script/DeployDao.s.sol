@@ -523,10 +523,12 @@ IAdminMin(adminPlugin).executeProposal(bytes(""), a, 0);
     }
 
     function _guardians() internal view returns (address[] memory g) {
-        g = new address[](3);
+        address fourthGuardian = vm.envOr("GUARDIAN_4", address(0));
+        g = new address[](fourthGuardian == address(0) ? 3 : 4);
         g[0] = vm.envOr("GUARDIAN_1", deployer);
         g[1] = vm.envOr("GUARDIAN_2", deployer);
         g[2] = vm.envOr("GUARDIAN_3", deployer);
+        if (fourthGuardian != address(0)) g[3] = fourthGuardian;
     }
 
     function _stamp() internal view returns (uint256) {
@@ -538,18 +540,14 @@ IAdminMin(adminPlugin).executeProposal(bytes(""), a, 0);
     }
 
     function _writeArtifacts(address[] memory guardians) internal {
-        string memory json = string.concat(
-            "{\"chainId\":", vm.toString(block.chainid),
-            ",\"dao\":\"", vm.toString(dao),
-            "\",\"psp\":\"", vm.toString(psp),
-            "\",\"agentSpp\":\"", vm.toString(agentSpp),
-            "\",\"agentSeat\":\"", vm.toString(seat),
-            "\",\"multisig\":\"", vm.toString(multisigPlugin),
-            "\",\"guardians\":[\"", vm.toString(guardians[0]),
-            "\",\"", vm.toString(guardians[1]),
-            "\",\"", vm.toString(guardians[2]), "\"]}",
-            "\n"
-        );
+        string memory artifact = "deployment";
+        vm.serializeUint(artifact, "chainId", block.chainid);
+        vm.serializeAddress(artifact, "dao", dao);
+        vm.serializeAddress(artifact, "psp", psp);
+        vm.serializeAddress(artifact, "agentSpp", agentSpp);
+        vm.serializeAddress(artifact, "agentSeat", seat);
+        vm.serializeAddress(artifact, "multisig", multisigPlugin);
+        string memory json = vm.serializeAddress(artifact, "guardians", guardians);
         vm.writeFile(vm.envOr("DEPLOY_ARTIFACT", string("../docs/evidence/deploy-sepolia.json")), json);
     }
 }

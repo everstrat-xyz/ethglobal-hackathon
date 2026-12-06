@@ -54,7 +54,7 @@ export SEPOLIA_RPC=https://ethereum-sepolia-rpc.publicnode.com    # Node >= 20, 
 # 1. verify everything from the name (read-only)
 cd cli
 node src/index.mjs verify homie.everstrat-agents.eth       # PASS/FAIL per link: ENS ↔ ENSIP-25 ↔ 8004 ↔ AgentSeat ↔ PQ key ↔ events
-node src/index.mjs audit-permissions --dao 0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E   # recompute the permission matrix, print sha256
+node src/index.mjs audit-permissions --deployment ../deployments/sepolia-original.json --dao 0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E   # recompute the permission matrix, print sha256
 
 # 2. the skill and validator (no keys, no writes)
 cd ../skill

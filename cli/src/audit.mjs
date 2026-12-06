@@ -25,7 +25,8 @@ export async function audit({ rpc, deployment, out }) {
   const d = deployment;
   const labels = {
     [d.dao.toLowerCase()]: "DAO", [d.humanSpp.toLowerCase()]: "humanSPP", [d.agentSpp.toLowerCase()]: "agentSPP",
-    [d.multisig.toLowerCase()]: "Multisig", [d.agentSeat.toLowerCase()]: "AgentSeat", [d.agentSeatRetired.toLowerCase()]: "AgentSeat(retired)",
+    [d.multisig.toLowerCase()]: "Multisig", [d.agentSeat.toLowerCase()]: "AgentSeat",
+    ...(d.agentSeatRetired && { [d.agentSeatRetired.toLowerCase()]: "AgentSeat(retired)" }),
     [d.envelope.toLowerCase()]: "EnvelopeCondition", [d.meter.toLowerCase()]: "ExecMeter", [d.guardianRelay.toLowerCase()]: "GuardianRelay",
     [d.multisigMemberCondition.toLowerCase()]: "MultisigMemberCondition", [d.selectorCondition.toLowerCase()]: "ExecuteSelectorCondition",
     [d.psp.toLowerCase()]: "PSP", [d.adminPluginUninstalled.toLowerCase()]: "AdminPlugin(uninstalled)", [ANY]: "ANY_ADDR",
@@ -98,7 +99,7 @@ export async function audit({ rpc, deployment, out }) {
 
   const notes = [];
   const msExec = holders(d.dao, "EXECUTE").filter((r) => sameAddr(r.whoAddr, d.multisig));
-  if (msExec.length) notes.push("Multisig holds EXECUTE on the DAO: 2 of 3 guardians can execute a direct Multisig proposal without the humanSPP timelock.");
+  if (msExec.length) notes.push("Multisig holds EXECUTE on the DAO and can execute a direct Multisig proposal without the humanSPP timelock.");
   const relayDaoRows = matrix.filter((r) => sameAddr(r.whereAddr, d.guardianRelay) && r.who === "DAO");
   if (relayDaoRows.length) notes.push(`GuardianRelay authorises every call through MultisigMemberCondition, not the DAO's permission manager; the DAO grants (${relayDaoRows.map((r) => r.permission).join(", ")}) are recorded but the relay does not consult them.`);
 

@@ -17,7 +17,7 @@ DEPLOYER_KEY_FILE=${DEPLOYER_KEY_FILE:-$HOME/.hermes/keys/sepolia-deployer.json}
 AGENT_KEY_FILE=${AGENT_KEY_FILE:-$HOME/.hermes/keys/agent-seat.json}
 STATE=${STATE:-$HOME/.hermes/keys/ens-state.json}
 FROM_UNLOCKED=${FROM_UNLOCKED:-}
-DEPLOYMENT=$(dirname "$0")/../../deployments/sepolia.json
+DEPLOYMENT=$(dirname "$0")/../../deployments/sepolia-original.json
 
 OP=0xDF897e5a1C17A19a099E6c5B7D741962e1bf96f8
 DAO=$(jq -r .dao "$DEPLOYMENT")

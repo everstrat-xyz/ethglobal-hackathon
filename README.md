@@ -83,21 +83,21 @@ The full design is in [`docs/design.md`](docs/design.md).
 
 | Contract | Address |
 |---|---|
-| DAO (Aragon OSx 1.4) | `0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E` |
-| Human pipeline SPP (Multisig 2-of-3 → 10-min timelock) | `0x0012d4db1a774accfebed040d87f7dc82fa8a373` |
-| Multisig plugin (3 guardians, 2 approvals) | `0x74aB64373CEc06C74Ff7b7c0613F97d147a5551E` |
-| Agent pipeline SPP (5-min guardian veto) | `0x82A9dA2412b110F021bd0d9f03d315Ecb0A594FF` |
-| `AgentSeat` | `0x440222fF586178f5C531b08907CA926000fce620` |
-| `EnvelopeCondition` on `(DAO, agentSPP, EXECUTE)` | `0xeccf081d72E4E36f570B9da0660125eD7A5cf849` |
-| `ExecMeter` | `0xa70444E16dDe163fd38487119724fc491Eb33fAc` |
-| `GuardianRelay` | `0x27eCA5d2c7a4436cf7A88A995702167fc06499aA` |
-| ML-DSA-44 verifier ([eth-act/ml-dsa-fv](https://github.com/eth-act/ml-dsa-fv), 5,289 bytes) | `0x4d1582b45f4aa77b2987132edc99cc4857b1b722` |
-| ERC-8004 identity, agentId `11998`, owner = DAO | registry `0x8004A818BFB912233c491871b3d84c89A494BD9e` |
-| ENS: `everstrat-agents.eth`, `homie.everstrat-agents.eth`, owner = DAO | resolver `0xC84CBB3b4e6011EE61398bA3016a8D99999802fA` |
+| DAO (Aragon OSx 1.4) | `0x5DD098e1437cDd543E2BD4E4Ef37cc005E4378FE` |
+| Human pipeline SPP (Multisig 2-of-4 → 10-min timelock) | `0xf5a31878a2E274AB992B2d4982fA96B305E6b360` |
+| Multisig plugin (4 guardians, 2 approvals) | `0xd48bd3533CEDb63502Bd744D04186B43F7804B40` |
+| Agent pipeline SPP (5-min guardian veto) | `0x0EbC9AE3eB48A43Ad38F9B3f0ef416C5c6759eB7` |
+| `AgentSeat` | `0xcf887314FD66CE3ceFF6EAF6A536f435Efc33026` |
+| `EnvelopeCondition` on `(DAO, agentSPP, EXECUTE)` | `0x1aaFc05c14Ee1B5dbA35252901ae57ee89168B93` |
+| `ExecMeter` | `0x49C8D2dC76f1Dd37c7a95812f9563ae04C07aD54` |
+| `GuardianRelay` | `0x88CA49a5831ecD4eb7B1068eD9076796C7b78607` |
+| ML-DSA-44 verifier ([eth-act/ml-dsa-fv](https://github.com/eth-act/ml-dsa-fv), 5,289 bytes) | `0xbd8CC7A87448B897525CAF0B67Ba38bb13E2571F` |
 
-Machine-readable: [`deployments/sepolia.json`](deployments/sepolia.json). Transactions and diagnoses: [`docs/evidence/`](docs/evidence).
+The [Sepolia deployment manifest](deployments/sepolia.json) records the four guardians and transaction hashes. ERC-8004 identity `11998` and `homie.everstrat-agents.eth` belong to the [original DAO](deployments/sepolia-original.json). The new seat needs an ERC-8004 identity and ML-DSA-44 key configuration before it can propose.
 
-**What is and is not done**
+The permission audit found that the Plugin Setup Processor retains `ROOT` and `APPLY_UNINSTALLATION` after the temporary Admin plugin is removed. Revoking those grants requires a DAO governance action.
+
+**Original demo status**
 
 | Piece | State |
 |---|---|

@@ -2,6 +2,8 @@
 
 CLI for running and checking an AgentSeat agent. Node ≥ 20, no dependencies for `verify`, `audit-permissions`, `status` and `pause`.
 
+`pause` and `audit-permissions` use the four-guardian Sepolia deployment. `verify` and `up` default to the original Sepolia deployment, which owns ERC-8004 identity `11998` and the ENS name. Use `--deployment` to select a manifest explicitly.
+
 ```bash
 cd cli
 export SEPOLIA_RPC=https://ethereum-sepolia-rpc.publicnode.com   # optional; this is the default

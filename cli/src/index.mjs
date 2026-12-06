@@ -16,6 +16,7 @@ import { up, down } from "./up/index.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
 const DEPLOYMENT = resolve(ROOT, "deployments/sepolia.json");
+const IDENTITY_DEPLOYMENT = resolve(ROOT, "deployments/sepolia-original.json");
 const VERIFIER_HEX = resolve(ROOT, "contracts/src/pq/MlDsa44.hex");
 
 const FLAGS = new Set(["arm", "dry-run", "send", "allow-sntrup"]);
@@ -93,12 +94,12 @@ try {
   if (cmd === "verify") {
     // The committed deployment lists the agent keys it was deployed with; an agent brought up by `everfleet up`
     // has its own, so they can be overridden.
-    const d = { ...loadDeployment(opt.deployment), ...(opt["agent-wallet"] && { agentWallet: opt["agent-wallet"] }), ...(opt["pq-pk-hash"] && { pqPkHash: opt["pq-pk-hash"] }) };
+    const d = { ...loadDeployment(opt.deployment ?? IDENTITY_DEPLOYMENT), ...(opt["agent-wallet"] && { agentWallet: opt["agent-wallet"] }), ...(opt["pq-pk-hash"] && { pqPkHash: opt["pq-pk-hash"] }) };
     code = await verifyLinks(pos[1] ?? d.ensName, d, rpcUrl(opt), VERIFIER_HEX);
   }
   else if (cmd === "status") code = await status(opt);
   else if (cmd === "up") {
-    const d = loadDeployment(opt.deployment);
+    const d = loadDeployment(opt.deployment ?? IDENTITY_DEPLOYMENT);
     const rpc = rpcUrl(opt);
     code = await up({ name: pos[1], opt, deployment: d, rpc, verify: (agent) => verifyLinks(d.ensName, { ...d, agentWallet: agent.agentWallet, pqPkHash: agent.pqPkHash }, rpc, VERIFIER_HEX) });
   }
