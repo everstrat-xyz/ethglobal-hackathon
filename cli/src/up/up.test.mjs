@@ -325,6 +325,7 @@ test("full up pays from ETH, waits for Aleph credits, then resumes without repea
   writeFileSync(keyFile, "0x" + "22".repeat(32), { mode: 0o600 });
   const { addressOf } = await import("../../vm/keyd.mjs");
   const operator = addressOf(OPKEY);
+  const alephAddress = "0x1563915e194D8CfBA1943570603F7606A3115508";
   const vmWallet = "0x" + "bb".repeat(20);
   const pqPk = "0x" + "cc".repeat(1312);
   const agent = { agentWallet: vmWallet, pqPk, pqPkHash: keccak256(pqPk) };
@@ -391,7 +392,7 @@ test("full up pays from ETH, waits for Aleph credits, then resumes without repea
     if (cmd === "aleph") {
       if (action === "price") return ok('{"total_credits_per_hour":14250}');
       if (action === "balance") {
-        assert.equal(args[2], operator);
+        assert.equal(args[2], alephAddress);
         return ok(JSON.stringify({ credits: creditsIndexed ? 350_000 : 0 }));
       }
       if (action === "create") {
@@ -475,7 +476,10 @@ test("full up pays from ETH, waits for Aleph credits, then resumes without repea
     return { ok: true, status: 200, json: async () => ({ data: { accessPermitted: true } }) };
   };
   const options = { name: "homie", opt: { arm: true, ens: ENS, "operator-key-file": keyFile, "guardian-key-file": keyFile, "venice-key-file": veniceFile, "state-dir": dir, fetch,
-    interactive: true, ask: async () => "n", costsFetch: async () => ({ ok: true, json: async () => ({ summary: { total_cost_credit: "0" } }) }),
+    interactive: true, ask: async () => "n", costsFetch: async (url) => {
+      assert.equal(new URL(url).searchParams.get("address"), alephAddress);
+      return { ok: true, json: async () => ({ summary: { total_cost_credit: "0" } }) };
+    },
     sleep: async () => { now += 60n; } },
     deployment: DEPLOY, rpc: "http://stub", log: (l) => logs.push(l), spawn, keydLib,
     verify: async (actual) => { assert.deepEqual(actual, agent); verified = true; return EXIT.ok; } };

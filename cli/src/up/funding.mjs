@@ -1,4 +1,4 @@
-import { decodeUint, encodeStatic, sameAddr, selector, strip, word } from "../chain.mjs";
+import { checksumAddress, decodeUint, encodeStatic, sameAddr, selector, strip, word } from "../chain.mjs";
 import { registerEns, USDC, usdc } from "./ens.mjs";
 import { resumeMainnetPayment, sendMainnetPayment } from "./mainnet-tx.mjs";
 import { promptLine } from "./prompts.mjs";
@@ -68,18 +68,18 @@ function alephJson(ctx, args, label) {
   return JSON.parse(ok(ctx.spawn("aleph", args, { timeout: 20000 }), label).stdout);
 }
 
-function creditBalance(ctx) {
-  const { credits } = alephJson(ctx, ["account", "balance", ctx.operator, "--json"], "Aleph credit balance");
+function creditBalance(ctx, address) {
+  const { credits } = alephJson(ctx, ["account", "balance", address, "--json"], "Aleph credit balance");
   if (!Number.isSafeInteger(credits) || credits < 0) throw new Error("unexpected Aleph credit balance");
   return BigInt(credits);
 }
 
-async function requiredCredits(ctx) {
+async function requiredCredits(ctx, address) {
   const { total_credits_per_hour: hourly } = alephJson(
     ctx, ["instance", "price", "--size", ctx.opt.size ?? "1vcpu-2gb", "--json"], "Aleph price",
   );
   const response = await (ctx.costsFetch ?? fetch)(
-    `https://official.aleph.cloud/api/v0/costs?address=${ctx.operator}&payment_type=credit`,
+    `https://official.aleph.cloud/api/v0/costs?address=${address}&payment_type=credit`,
     { signal: AbortSignal.timeout(15000) },
   );
   if (!response.ok) throw new Error(`Aleph's running-cost check returned HTTP ${response.status}`);
@@ -92,9 +92,9 @@ async function requiredCredits(ctx) {
   return BigInt(daily);
 }
 
-async function waitForCredits(ctx, required) {
+async function waitForCredits(ctx, address, required) {
   for (let attempt = 0; attempt < 18; attempt++) {
-    if (creditBalance(ctx) >= required) return;
+    if (creditBalance(ctx, address) >= required) return;
     await ctx.sleep(5000);
   }
   return `waiting for Aleph to credit Mainnet payment ${ctx.state.alephCreditPayment}. Rerun to recheck the balance.`;
@@ -138,6 +138,8 @@ function printQuote(ctx, quote) {
 /** Fund and configure providers before starting a VM. Returns a pending reason when funds or indexing are outstanding. */
 export async function prepareProviders(ctx, plan, needsAleph) {
   const { ens } = plan;
+  // Aleph stores credit balances against the EIP-55 address and its APIs compare case.
+  const alephAddress = checksumAddress(ctx.operator);
   if (ctx.arm) {
     const waiting = await resumeMainnetPayment(ctx, ens);
     if (waiting) return waiting;
@@ -145,13 +147,13 @@ export async function prepareProviders(ctx, plan, needsAleph) {
 
   let required = 0n, buy = 0n;
   if (needsAleph) {
-    required = await requiredCredits(ctx);
-    let balance = creditBalance(ctx);
+    required = await requiredCredits(ctx, alephAddress);
+    let balance = creditBalance(ctx, alephAddress);
     ctx.log(`    Aleph balance: ${balance} credits`);
     if (balance < required && ctx.state.alephCreditPayment && ctx.arm) {
-      const waiting = await waitForCredits(ctx, required);
+      const waiting = await waitForCredits(ctx, alephAddress, required);
       if (waiting) return waiting;
-      balance = creditBalance(ctx);
+      balance = creditBalance(ctx, alephAddress);
     }
     // USDC raw units map 1:1 to Aleph credits. Round up to cents to leave
     // a small margin over the 24-hour minimum.
@@ -210,13 +212,13 @@ export async function prepareProviders(ctx, plan, needsAleph) {
   const ensWaiting = await registerEns(ctx, plan, quote.ensFee);
   if (ensWaiting) return ensWaiting;
 
-  if (buy && creditBalance(ctx) < required) {
+  if (buy && creditBalance(ctx, alephAddress) < required) {
     // This is the ERC-20 transfer used by Aleph's official credit buy command.
     // Paying from the agent wallet credits the same address that creates the VM.
     if (await balanceOfUsdc(ens, ctx.operator) < buy) return "USDC balance is short after ENS registration. Rerun to review the remainder.";
     const waiting = await sendMainnetPayment(ctx, ens, {
       action: "aleph", to: USDC, data: encodeStatic("transfer(address,uint256)", ALEPH_CREDITS, buy),
     });
-    return waiting ?? await waitForCredits(ctx, required);
+    return waiting ?? await waitForCredits(ctx, alephAddress, required);
   }
 }
