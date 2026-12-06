@@ -5,3 +5,4 @@ broadcast/*/dry-run/
 .env.*
 *.log
 node_modules/
+.agent/

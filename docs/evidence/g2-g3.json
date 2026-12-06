@@ -1,0 +1,97 @@
+{
+  "chain": 11155111,
+  "probed_at": "2026-12-05T08:5xZ",
+  "G2_ssh": {
+    "host_openssh": "9.2p1 Debian-12",
+    "mlkem768x25519_sha256": false,
+    "sntrup761x25519_sha512": true,
+    "verdict": "preflight must accept mlkem (preferred) OR sntrup761; abort only if neither; print negotiated KEX name",
+    "openssl": "3.0.22 — no X25519MLKEM768 group; Venice TLS probe must run from the VM (OpenSSL 3.5+), not the laptop"
+  },
+  "G3_pools": {
+    "weth_usdc_500": "0x3289680dd4d6c10bb19b899729cda5eef58aeff1",
+    "cardinality": 900,
+    "observe_600": "ok",
+    "weth_usdc_3000": "0x6ce0896eae6d4bd668fde41bb784548fb8f59b50",
+    "cardinality_128": 128,
+    "verdict": "TWAP ready on both; 0.05% is the demo pool; no warm-up tx needed",
+    "stable": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+    "stable_note": "USDC (6 decimals) = token0 of the 0.05% pool; factory.getPool(USDC, WETH, 500) returns the pool"
+  },
+  "G3_ens": {
+    "deployment": "ENSv2 on Sepolia",
+    "eth_registrar": "0xf633e7fc17e2bbe0d0965d18ec1821dcb754a3d3",
+    "eth_registry_v2": "0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4",
+    "universal_resolver_v2_proxy": "0x6d80F2172CFdEc5730fE683860C33d26fC42e6F1",
+    "isAvailable": {
+      "everstrat-agents": true,
+      "everstrat-dao": true,
+      "evst-agents": true
+    },
+    "verdict": "register everstrat-agents.eth through the v2 ETHRegistrar; subnames via the v2 PermissionedRegistry; v1 NameWrapper path is legacy on Sepolia"
+  },
+  "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+  "canonical": true,
+  "upstreamCommit": "989dbafd07009769826f8692fe09b2cb2f686a24",
+  "G3_8004": {
+    "identityRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "reputationRegistry": "0x8004B663056A597Dffe9eCcC1965A193B7388713",
+    "source": "github.com/erc-8004/erc-8004-contracts README, Ethereum Sepolia",
+    "implementation": "0x7274e874CA62410a93Bd8bf61c69d8045E399c02",
+    "name": "AgentIdentity",
+    "version": "2.0.0",
+    "checks": "ERC-1967 proxy; ownerOf(1) and getAgentWallet(1) answer (the calls AgentSeat makes); reputationRegistry.getIdentityRegistry() returns the registry",
+    "verdict": "canonical registry exists on Sepolia; T09 registers there, no self-deploy"
+  },
+  "G3_upstream": {
+    "repo": "Uniswap/uniswap-ai",
+    "commit": "989dbafd07009769826f8692fe09b2cb2f686a24",
+    "date": "2026-11-05T00:15:49Z",
+    "paths": [
+      "packages/plugins/uniswap-driver/skills/liquidity-planner",
+      "packages/plugins/uniswap-driver/skills/swap-planner"
+    ],
+    "source": "T07 (#10): vendored verbatim at 989dbaf in everstrat-xyz/dao-lp-skills; also upstream main HEAD on 2026-12-05"
+  },
+  "G3_osx": {
+    "block": 12276557,
+    "block_time": "2026-12-05T14:50:48Z",
+    "package": "@aragon/osx-commons-configs@1.4.6, v1.4.0 entries",
+    "daoFactory_checks": "daoRegistry() 0x308a1DC5020c4B5d992F5543a7236c465997fecB, pluginSetupProcessor() 0xC24188a73dc09aA7C721f96Ad8857B469C01dC9f, daoBase() 0x824d4AAD1cbF2327c4C429E3c97F968Ee19344F8: all match the package",
+    "plugins_latest": {
+      "spp": {
+        "repo": "0xda62D32C14E8CA78958d6fdC0142A575b0cd6Ad4",
+        "release": 1,
+        "build": 3,
+        "setup": "0x598eC34f62E539338A604b6C5523083e1EAED7Cf"
+      },
+      "multisig": {
+        "repo": "0x9e7956C8758470dE159481e5DD0d08F8B59217A2",
+        "release": 1,
+        "build": 3,
+        "setup": "0x58cd7d773389F68250338C13A1BB5662CFBd0C9A"
+      },
+      "admin": {
+        "repo": "0x152c9E28995E418870b85cbbc0AEE4e53020edb2",
+        "release": 1,
+        "build": 2,
+        "setup": "0xda2bAb5554a6f5e655cD0A1B46dcAFBb39742334"
+      }
+    },
+    "ens_registrars": {
+      "dao": "0xf2d594F3C93C19D7B1a6F15B5489FFcE4B01f7dA",
+      "plugin": "0x95D563382BeD5AcB458759EE05b27DF2CB019Cc7",
+      "ens_registry": "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e",
+      "resolver": "0x8FADE66B79cC9f707aB26799354482EB93a5B7dD",
+      "dao_domain": "aragon-dao.eth",
+      "plugin_domain": "plugin.aragon-dao.eth",
+      "how": "DAORegistry.subdomainRegistrar() and PluginRepoRegistry.subdomainRegistrar(), then ens(), resolver(), node() on each; node = namehash of the domain"
+    },
+    "conditionFactory": "0x988B0e1542d5e9494897778ebc444E9FfDa58Ddb",
+    "conditionFactory_note": "not in the package; taken from docs/reference/aragon-sepolia-addresses.json, 10,126 bytes of code at this block",
+    "mismatches": [
+      "SPP setup: the package's StagedProposalProcessorSetup is 0x1B6632D1357D26055D6452E3b3BEBd1c1d982e86 (build 1); the SPP repo's latest is build 3, 0x598eC34f62E539338A604b6C5523083e1EAED7Cf",
+      "ENS: docs/reference/aragon-sepolia-addresses.json lists registrars 0x9E9920A6eCF5De48632Bc1453162662aa15A7815 / 0xa15F989ff68df4CfE9F5D3c91F096013B3571C8B under ENS 0x90254282Df344E7Ff6f4C16745693d9E54CC4a52 (dao.eth); the live OSx registries use the package's 0xf2d594F3C93C19D7B1a6F15B5489FFcE4B01f7dA / 0x95D563382BeD5AcB458759EE05b27DF2CB019Cc7 under the standard ENS registry (aragon-dao.eth)"
+    ]
+  }
+}
