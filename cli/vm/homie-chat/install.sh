@@ -34,7 +34,7 @@ if [[ ! -f $ENV_FILE ]]; then
   umask 077
   cat > "$ENV_FILE" <<ENV
 HOMIE_CHAT_TOKEN=$(openssl rand -hex 32)
-HOMIE_GATEWAY_HOST=0.0.0.0
+HOMIE_GATEWAY_HOST=127.0.0.1
 HOMIE_GATEWAY_PORT=$PORT
 HOMIE_RPC=https://ethereum-sepolia-rpc.publicnode.com
 # Set to off to answer and validate drafts without signing anything.
@@ -75,7 +75,17 @@ systemctl restart homie-chat
 sleep 2
 systemctl is-active --quiet homie-chat || { journalctl -u homie-chat -n 30 --no-pager >&2; exit 3; }
 
+PORT=$(sed -n 's/^HOMIE_GATEWAY_PORT=//p' "$ENV_FILE")
+PORT=${PORT:-8787}
+TLS_CERT=$(sed -n 's/^HOMIE_TLS_CERT_FILE=//p' "$ENV_FILE")
 TOKEN=$(sed -n 's/^HOMIE_CHAT_TOKEN=//p' "$ENV_FILE")
-echo "health: $(curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:$PORT/health" || echo unreachable)"
+HEALTH_URL="http://127.0.0.1:$PORT/health"
+CURL_ARGS=(--max-time 12)
+if [[ -n $TLS_CERT ]]; then
+  HEALTH_URL="https://127.0.0.1:$PORT/health"
+  CURL_ARGS+=(--cacert "${HOMIE_TLS_CA_FILE:-$TLS_CERT}")
+fi
+HEALTH=$(printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl -fsS --config - "${CURL_ARGS[@]}" "$HEALTH_URL")
+echo "health: $HEALTH"
 [[ -r /run/keyd/venice ]] || echo "warning: no Venice key in /run/keyd (rerun everfleet up after a reboot)"
-echo "homie-chat installed on port $PORT. Next: aleph instance port-forward for $PORT, then set HOMIE_CHAT_URL and HOMIE_CHAT_TOKEN on Vercel."
+echo "homie-chat installed on port $PORT."

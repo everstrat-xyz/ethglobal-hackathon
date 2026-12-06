@@ -1,4 +1,6 @@
 import { createHmac } from "node:crypto";
+import { request as requestHttps } from "node:https";
+import { Readable } from "node:stream";
 import {
   type ChatError,
   type HomieStatus,
@@ -26,7 +28,14 @@ let statusCache: { at: number; body: HomieStatus } | null = null;
 function gateway() {
   const url = process.env.HOMIE_CHAT_URL;
   const token = process.env.HOMIE_CHAT_TOKEN;
-  return url && token ? { url: url.replace(/\/+$/, ""), token } : null;
+  const ca = process.env.HOMIE_CHAT_CA;
+  return url && token
+    ? {
+        url: url.replace(/\/+$/, ""),
+        token,
+        ca: ca && Buffer.from(ca, "base64"),
+      }
+    : null;
 }
 
 type Gateway = NonNullable<ReturnType<typeof gateway>>;
@@ -49,15 +58,30 @@ function fail(error: ChatError, status: number, retryAfter?: number) {
 }
 
 function upstream(g: Gateway, path: string, timeout: number, body?: unknown) {
-  return fetch(g.url + path, {
-    method: body === undefined ? "GET" : "POST",
+  const url = g.url + path;
+  const payload = body === undefined ? undefined : JSON.stringify(body);
+  const options = {
+    method: payload === undefined ? "GET" : "POST",
     headers: {
       authorization: `Bearer ${g.token}`,
-      ...(body !== undefined && { "content-type": "application/json" }),
+      ...(payload !== undefined && { "content-type": "application/json" }),
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(timeout),
-    cache: "no-store",
+  };
+
+  if (!g.ca)
+    return fetch(url, { ...options, body: payload, cache: "no-store" });
+
+  return new Promise<Response>((resolve, reject) => {
+    const req = requestHttps(url, { ...options, ca: g.ca }, (res) => {
+      const status = res.statusCode ?? 502;
+      const retryAfter = res.headers["retry-after"];
+      const headers = retryAfter ? { "retry-after": retryAfter } : undefined;
+      const stream = Readable.toWeb(res) as ReadableStream<Uint8Array>;
+      resolve(new Response(stream, { status, headers }));
+    });
+    req.once("error", reject);
+    req.end(payload);
   });
 }
 

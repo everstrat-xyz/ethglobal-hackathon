@@ -25,10 +25,13 @@ Set these server-only variables in the Vercel project (never with a `NEXT_PUBLIC
 
 | Variable | Value |
 | --- | --- |
-| `HOMIE_CHAT_URL` | Base URL of the gateway, for example `http://<vm-ipv4>:<mapped-port>` |
+| `HOMIE_CHAT_URL` | HTTPS base URL of the gateway, for example `https://<vm-ipv4>:<mapped-port>` |
 | `HOMIE_CHAT_TOKEN` | The bearer token from `/etc/homie-chat.env` on the VM |
+| `HOMIE_CHAT_CA` | Base64-encoded public PEM certificate or CA bundle for a private certificate |
 
-Without them the tab shows an offline notice and the rest of the site works as before. The route accepts same-origin requests only, caps messages at 600 characters, allows each visitor 6 messages per 10 minutes and everyone 60 per hour (per server instance), and gives up on the gateway after 55 seconds. The gateway applies its own limits, which are the ones that count.
+For a direct Aleph TCP forward, set `HOMIE_TLS_CERT_FILE` and `HOMIE_TLS_KEY_FILE` in the gateway's environment before enabling the forward. The certificate should cover the public IP used in `HOMIE_CHAT_URL` and `127.0.0.1` for the installer's health check. Set `HOMIE_GATEWAY_HOST=0.0.0.0` once TLS is configured. Keep the TLS private key on the VM. Pass `HOMIE_TLS_CA_FILE` to the installer if the leaf certificate needs a separate CA bundle for the local health check. Leave `HOMIE_CHAT_CA` empty when the gateway uses a publicly trusted certificate.
+
+Without the gateway URL or token, the tab shows an offline notice and the rest of the site works as before. The route accepts same-origin requests only, caps messages at 600 characters, allows each visitor 6 messages per 10 minutes and everyone 60 per hour (per server instance), and gives up on the gateway after 55 seconds. The gateway applies its own limits, which are the ones that count.
 
 ## Build and deploy
 

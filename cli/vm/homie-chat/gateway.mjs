@@ -14,6 +14,7 @@
 // the skill's validator (including the live EnvelopeCondition), and only then asks keyd to sign. keyd
 // runs as a separate short-lived process, so this server never loads a private key.
 import { createServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import { execFile, spawn } from "node:child_process";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -29,7 +30,9 @@ const num = (key, fallback) => {
 
 export const settings = () => ({
   token: env.HOMIE_CHAT_TOKEN ?? "",
-  host: env.HOMIE_GATEWAY_HOST || "0.0.0.0",
+  host: env.HOMIE_GATEWAY_HOST || "127.0.0.1",
+  tlsCertFile: env.HOMIE_TLS_CERT_FILE,
+  tlsKeyFile: env.HOMIE_TLS_KEY_FILE,
   port: num("HOMIE_GATEWAY_PORT", 8787),
   rpc: env.HOMIE_RPC || "https://ethereum-sepolia-rpc.publicnode.com",
   seat: env.HOMIE_AGENT_SEAT || "0x440222fF586178f5C531b08907CA926000fce620",
@@ -379,9 +382,15 @@ export function createGateway(s = settings(), deps = {}) {
     }
   }
 
-  const server = createServer((req, res) => {
+  const onRequest = (req, res) => {
     handle(req, res).catch((e) => { console.error(e); if (!res.headersSent) send(res, 500, { error: "internal" }); });
-  });
+  };
+  if (Boolean(s.tlsCertFile) !== Boolean(s.tlsKeyFile)) {
+    throw new Error("HOMIE_TLS_CERT_FILE and HOMIE_TLS_KEY_FILE must both be set");
+  }
+  const server = s.tlsCertFile
+    ? createHttpsServer({ cert: readFileSync(s.tlsCertFile), key: readFileSync(s.tlsKeyFile) }, onRequest)
+    : createServer(onRequest);
   return { server, chat, state, jobs, settled: () => proposing };
 }
 
