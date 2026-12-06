@@ -50,7 +50,7 @@ With an explicit profile name or a noninteractive shell, pass `--arm` to apply c
 | 8 | `agent` | Smoke test on the VM: `hermes-run` must answer `READY` through Venice and the skill must be installed. | never |
 | 9 | `identity` | Confirms the ERC-8004 identity is DAO-owned. It does not register new identities. | never |
 | 10 | `fund` | Uses a funded sponsor or waits for a transfer to the VM wallet. The minimum balance is the gas float (`--float`, default 0.01 ETH) or the fee cap for the first PQ attestation, whichever is higher. | wallet already holds the required float |
-| 11 | `governance` | Runs `ops/governance.sh identity`: creates the humanSPP proposal (wallet consent signed in the VM, seat swap, keys, ENS key records). **Stops with exit 3** until humans execute it. | seat already bound to the VM's keys |
+| 11 | `governance` | Checks the profile wallet's Multisig membership, asks for confirmation, and creates the humanSPP proposal. The VM signs only its wallet consent. The CLI shows funding instructions if the guardian needs gas and stops with exit 3 after creating the proposal. | seat already bound to the VM's keys |
 | 12 | `relay` | A guardian transaction: `GuardianRelay.setAgentWallet`, so the agent can self-pause. | relay already lists the wallet |
 | 13 | `attest` | The VM signs a digest with ML-DSA; the agent wallet sends `attestPQ`. Then `verify` runs. | `PQAttested` already logged |
 
@@ -73,7 +73,7 @@ Exit codes are 0 for success, 1 for failure, 2 for usage, and 3 when funding, EN
 - The SSH client offers one KEX, so it fails rather than downgrades, and the negotiated name is read back from `ssh -v`.
 - The DAO transaction key, ML-DSA seed, and runtime copy of the Venice key live in a 0700 tmpfs directory. The ENS identity key signs Ethereum transactions on the operator machine and is supplied to the local Aleph process through its environment.
 - **No TEE.** The VM operator can read the agent's keys and the Venice key. `tee: none` is recorded.
-- `ops/governance.sh` still passes the operator key to `cast send --private-key`, so it is visible in `ps` on the operator machine while a proposal is created.
+- `ops/governance.sh` signs with the local guardian key file and gives the signed transaction to Foundry for broadcast. The private key stays out of argv.
 
 ### What is verified
 
@@ -86,7 +86,7 @@ An earlier local Hermes run validated an intent against the live Sepolia envelop
 ### Running it for real
 
 - Install the Aleph Cloud CLI and use OpenSSH ≥ 9.9 for ML-KEM. The host also needs Bash, `tar`, and `base64` to bootstrap the VM, plus Foundry's `cast` and `jq` for DAO transactions. [Aleph CLI installation](https://docs.aleph.cloud/devhub/sdks-and-tools/aleph-cli/)
-- Pass `--guardian-key-file` to have a Multisig member submit the grant proposal, or follow the instructions printed at exit 3. For standalone governance commands, set `DEPLOYMENT_FILE` to the profile's `state.json` or the matching deployment manifest, and set `RPC` when needed. Once guardians execute the proposal, rerun `up` to finish the relay update and attestation.
+- In a terminal, `everfleet up` asks to sign with the profile wallet if it is a current guardian. Use `--guardian-key-file` to choose another guardian or authorize signing in a script. For standalone governance commands, set `DEPLOYMENT_FILE` to the profile's `state.json` or the matching deployment manifest, and set `RPC` when needed. Once guardians execute the proposal, rerun `up` to finish the relay update and attestation.
 - Run `everfleet down <name>` to erase a VM and end its billing. Use the same key-file flag if you supplied one to `up`. The Ethereum ENS name and wallet can be reused for a replacement VM.
 
 ## Layout
