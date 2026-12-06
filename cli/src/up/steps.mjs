@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import { join, resolve } from "node:path";
 import { keccak256, encodeStatic, selector, decodeAddress, decodeUint, decodeWord, sameAddr, strip, word } from "../chain.mjs";
-import { KEX_MLKEM, pickKex, remote, ok } from "./ssh.mjs";
+import { KEX_MLKEM, pickKex, remote, ok, hostFingerprint, probeSsh } from "./ssh.mjs";
 
 import { readKey, VENICE_KEY_PROBE } from "./secrets.mjs";
 import { planEns } from "./ens.mjs";
@@ -46,6 +46,17 @@ const alephRead = (ctx, args) => ctx.spawn("aleph", args, { timeout: 20000 });
 const hasVm = (ctx) => !!ctx.state.host;
 const target = (ctx) => ctx.state.host;
 const R = (ctx, cmd, o) => remote(ctx, target(ctx), cmd, o);
+
+function alephSshEndpoints(info, guestPort = 22) {
+  const { ipv6, ipv4 } = info?.networking ?? {};
+  const port = Number(info?.mapped_ports?.[guestPort]);
+  const endpoints = [];
+  if (typeof ipv6 === "string" && isIP(ipv6) === 6) endpoints.push({ host: `root@${ipv6}`, port: guestPort === 22 ? undefined : guestPort });
+  if (typeof ipv4 === "string" && isIP(ipv4) === 4 && Number.isInteger(port) && port > 0 && port <= 65535) {
+    endpoints.push({ host: `root@${ipv4}`, port });
+  }
+  return endpoints;
+}
 
 /** keccak of the on-chain seat's published pk vs what the VM generated: the arm condition. */
 async function seatBound(ctx) {
@@ -152,12 +163,17 @@ export const steps = [
       // The CRN needs a while to boot the VM and report its guest IP.
       for (let i = 0; i < (ctx.opt["vm-wait"] ?? 60); i++) {
         const shown = alephRead(ctx, ["instance", "show", ctx.state.vmId, "--verbose", "--json"]);
-        const net = shown.code === 0 ? JSON.parse(shown.stdout).networking : null;
-        const ip = [net?.ipv6, net?.ipv4].find((address) => typeof address === "string" && isIP(address));
-        if (ip) { ctx.state.host = `root@${ip}`; ctx.log(`    VM address ${ip}`); return; }
+        const info = shown.code === 0 ? JSON.parse(shown.stdout) : null;
+        const [endpoint] = alephSshEndpoints(info, Number(ctx.opt.port ?? 22));
+        if (endpoint) {
+          ctx.state.host = endpoint.host;
+          ctx.state.sshPort = ctx.ssh.port = endpoint.port;
+          ctx.log(`    VM address ${endpoint.host.split("@").at(-1)}${endpoint.port ? ` (SSH port ${endpoint.port})` : ""}`);
+          return;
+        }
         await ctx.sleep(10000);
       }
-      throw new Error(`instance ${ctx.state.vmId} has no guest IP yet; rerun \`everfleet up ${ctx.name}\` to keep waiting`);
+      throw new Error(`instance ${ctx.state.vmId} has no SSH endpoint yet. Rerun \`everfleet up ${ctx.name}\` to keep waiting.`);
     },
   },
   {
@@ -171,20 +187,29 @@ export const steps = [
   {
     id: "ssh", title: "ssh over the pinned hybrid KEX, host key pinned", always: true, needsVm: true,
     async run(ctx) {
-      const host = target(ctx).split("@").pop().replace(/^\[|\]$/g, "");
-      const want = ctx.opt["host-key-fingerprint"] ?? ctx.state.hostKeyFingerprint;
-      if (!existsSync(ctx.ssh.knownHosts)) {
-        const scan = ok(ctx.spawn("ssh-keyscan", ["-T", "15", "-t", "ed25519", ...(ctx.ssh.port ? ["-p", String(ctx.ssh.port)] : []), host]), "ssh-keyscan");
-        if (!scan.stdout.trim()) throw new Error(`no ed25519 host key from ${host}`);
-        writeFileSync(ctx.ssh.knownHosts, scan.stdout, { mode: 0o600 });
+      let endpoint = { host: target(ctx), port: ctx.ssh.port };
+      const saved = existsSync(ctx.ssh.knownHosts);
+      const want = ctx.opt["host-key-fingerprint"] ?? ctx.state.hostKeyFingerprint
+        ?? (saved ? hostFingerprint(ctx, ctx.ssh.knownHosts) : undefined);
+      let result = probeSsh(ctx, endpoint, want, true);
+      if (result.unreachable && ctx.state.vmId && !ctx.opt.host && ctx.opt.port === undefined) {
+        const shown = JSON.parse(ok(
+          alephRead(ctx, ["instance", "show", ctx.state.vmId, "--verbose", "--json"]), "Aleph SSH networking",
+        ).stdout);
+        const alternatives = alephSshEndpoints(shown).filter((other) => other.host !== endpoint.host || other.port !== endpoint.port);
+        for (const other of alternatives) {
+          ctx.log(`    trying Aleph SSH endpoint ${other.host}${other.port ? ` (port ${other.port})` : ""}`);
+          result = probeSsh(ctx, other, want, false);
+          if (!result.unreachable) { endpoint = other; break; }
+        }
       }
-      const fp = ok(ctx.spawn("ssh-keygen", ["-lf", ctx.ssh.knownHosts]), "ssh-keygen -lf").stdout.trim().split(/\s+/)[1];
-      if (want && fp !== want) throw new Error(`host key ${fp} != pinned ${want}`);
-      if (!want) ctx.log(`    host key first seen: ${fp} (trust-on-first-use: no attestation binds it; compare with the VM console)`);
-      ctx.state.hostKeyFingerprint = fp;
-      const r = ok(R(ctx, "true"), "ssh probe");
-      ctx.state.kex = r.kex;
-      ctx.log(`    negotiated ${r.kex}`);
+      if (result.unreachable) throw new Error(`SSH endpoint unreachable (${result.unreachable}). Rerun to retry the same VM.`);
+      if (!want) ctx.log(`    first SSH host fingerprint ${result.fingerprint} (trust on first use)`);
+      ctx.state.host = endpoint.host;
+      ctx.state.sshPort = ctx.ssh.port = endpoint.port;
+      ctx.state.hostKeyFingerprint = result.fingerprint;
+      ctx.state.kex = result.kex;
+      ctx.log(`    negotiated ${result.kex}`);
     },
   },
   {

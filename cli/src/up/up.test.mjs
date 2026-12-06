@@ -222,10 +222,56 @@ test("vm step: creates the instance, starts it, polls for the IPv6; the key is i
   assert.ok(f.calls.find((c) => c.args?.[1] === "create").args.includes("ubuntu26"));
 });
 
+test("resuming an Aleph VM falls back to its mapped IPv4 port and retains the host pin", async () => {
+  const { steps } = await import("./steps.mjs");
+  const ipv6 = "2001:db8::5", ipv4 = "192.0.2.5", fingerprint = "SHA256:fixture";
+  let mappedPort = 45789, fingerprintSeen = fingerprint, ipv4Offline = false;
+  const attempts = [];
+  const run = (stdout = "", stderr = "", code = 0) => ({ code, stdout, stderr });
+  const ctx = vmCtx((cmd, args) => {
+    if (cmd === "aleph") {
+      assert.deepEqual(args, ["instance", "show", HASH, "--verbose", "--json"]);
+      return run(JSON.stringify({ networking: { ipv6, ipv4 }, mapped_ports: { 22: mappedPort, 443: 50000 } }));
+    }
+    if (cmd === "ssh-keyscan") {
+      if (args.at(-1) === ipv6) return run("", "No route to host", 1);
+      assert.equal(args.at(-1), ipv4);
+      assert.equal(args[args.indexOf("-p") + 1], String(mappedPort));
+      return run(`[${ipv4}]:${mappedPort} ssh-ed25519 TEST\n`);
+    }
+    if (cmd === "ssh-keygen") {
+      const current = args.at(-1) === ctx.ssh.knownHosts ? fingerprint : fingerprintSeen;
+      return run(`256 ${current} fixture (ED25519)`);
+    }
+    assert.equal(cmd, "ssh");
+    const port = args[args.indexOf("-p") + 1];
+    attempts.push(port);
+    assert.equal(args.at(-2), `root@${ipv4}`);
+    assert.ok(args.includes("StrictHostKeyChecking=yes"));
+    return ipv4Offline ? run("", "Connection refused", 255) : run("", verboseOk(KEX_MLKEM));
+  }, { state: { vmId: HASH, host: `root@${ipv6}` } });
+  const ssh = steps.find((s) => s.id === "ssh");
+  await ssh.run(ctx);
+  assert.equal(ctx.state.vmId, HASH);
+  assert.equal(ctx.state.host, `root@${ipv4}`);
+  assert.equal(ctx.state.sshPort, mappedPort);
+  assert.equal(ctx.state.hostKeyFingerprint, fingerprint);
+  await ssh.run(ctx);
+  assert.deepEqual(attempts, ["45789", "45789"]);
+
+  ipv4Offline = true;
+  fingerprintSeen = "SHA256:changed";
+  mappedPort++;
+  await assert.rejects(ssh.run(ctx), /differs from pinned/);
+  assert.deepEqual(attempts, ["45789", "45789", "45789"]);
+  assert.equal(ctx.state.sshPort, 45789);
+  assert.match(readFileSync(ctx.ssh.knownHosts, "utf8"), /:45789 /);
+});
+
 test("vm step: resumes without paying twice, and reports a VM that never gets an address", async () => {
   const { steps } = await import("./steps.mjs");
   const f = fakeAleph({ showAfter: 9999 }), ctx = vmCtx(f.spawn, { state: { vmId: HASH }, opt: { "vm-wait": 3 } });
-  await assert.rejects(steps.find((s) => s.id === "vm").run(ctx), /no guest IP yet; rerun/);
+  await assert.rejects(steps.find((s) => s.id === "vm").run(ctx), /no SSH endpoint yet/);
   assert.ok(!f.calls.some((c) => c.args?.[1] === "create"), "an existing instance must not be created again");
 });
 
@@ -317,6 +363,30 @@ test("Venice preflight rejects a user key without inference access before the VM
   }) };
   await assert.rejects(prepareVenice(ctx), /did not report inference access/);
   assert.equal(ctx.veniceKey, undefined);
+});
+
+test("a validated Venice key is saved once and survives a new CLI invocation", async () => {
+  const { prepareVenice } = await import("./secrets.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "venice-reuse-"));
+  const key = "test-venice-only";
+  const path = join(dir, "venice.key");
+  let prompts = 0, allow = false;
+  const ctx = { arm: true, dir, opt: {}, state: {},
+    promptVeniceKey: async () => { prompts++; return key; },
+    fetch: async (_url, options) => {
+      assert.equal(options.headers.authorization, `Bearer ${key}`);
+      return { ok: true, json: async () => ({ data: { accessPermitted: allow } }) };
+    } };
+  await assert.rejects(prepareVenice(ctx), /did not report inference access/);
+  assert.ok(!existsSync(path));
+  allow = true;
+  assert.equal(await prepareVenice(ctx), "user-supplied key accepted");
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  const resumed = { ...ctx, veniceKey: undefined };
+  assert.equal(await prepareVenice(resumed), "saved key accepted");
+  assert.equal(resumed.veniceKey, key);
+  assert.equal(prompts, 2);
+  assert.deepEqual(ctx.state, {});
 });
 
 test("full up pays from ETH, waits for Aleph credits, then resumes without repeating payments", async () => {

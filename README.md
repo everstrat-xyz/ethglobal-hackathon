@@ -105,7 +105,7 @@ The permission audit found that the Plugin Setup Processor retains `ROOT` and `A
 | Skill, compiler, validator (V1–V6) | Done. 21 tests pass; V3 queries the live envelope. |
 | P1: repairs the human pipeline (Multisig-direct) | Created, **1 of 2** approvals. Waiting on a second guardian. |
 | H1: agent wallet, keys, seat swap (human pipeline) | Not created. Needs P1 first. Until both execute, the agent cannot propose. |
-| `everfleet up`: funded wallet → VM → PQ-SSH → keys → Venice → identity → proposal → attestation | **Implemented and rehearsed on a Sepolia fork (17/17).** Not yet run live: see below. |
+| `everfleet up`: funded wallet → VM → PQ-SSH → keys → Venice → identity → proposal → attestation | **Full DAO flow rehearsed on a Sepolia fork (17/17).** Live provisioning and hybrid SSH verified. |
 | Live negative transactions (envelope bypass, veto, pause) | Not sent; they need H1. |
 | Mainnet migration, strategy adapter, Safe-batch adapter | Not built. |
 
@@ -113,7 +113,7 @@ The permission audit found that the Plugin Setup Processor retains `ROOT` and `A
 
 Rehearsal ([`docs/evidence/up-fork-rehearsal.md`](docs/evidence/up-fork-rehearsal.md)): a Sepolia fork, with a local `sshd` standing in for the VM. It ran the real code through keygen in the VM, a DAO proposal created and executed, and a first `attestPQ` accepted by the verifier. `verify` then showed 17/17.
 
-Verified: Hermes with the generated config and persona, run locally, answered through Venice and used the skill to validate an intent against the live Sepolia envelope. Not verified: a real Aleph instance (the code drives the `aleph` CLI, tested against a fake one; `--host` takes an existing VM), `bootstrap.sh` on a real VM, and **ML-KEM itself**: the test host has OpenSSH 9.2, so the rehearsal used `sntrup761x25519` (also hybrid, but not ML-KEM). No TEE attestation: the VM is labelled `tee: none`.
+Hermes answered through Venice locally and validated an intent against the live Sepolia envelope. A live Aleph VM was provisioned and SSH negotiated ML-KEM over its mapped IPv4 port. The live VM bootstrap still needs a full run. The VM is labelled `tee: none`.
 
 ## Repository layout
 

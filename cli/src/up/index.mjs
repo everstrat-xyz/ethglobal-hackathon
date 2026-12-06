@@ -72,7 +72,7 @@ async function runUp({ name, opt, deployment, legacyDao, rpc, log = console.log,
   const ctx = {
     name, opt, d: deployment, rpc, c: client(rpc), state, statePath, dir, spawn, log, arm,
     floatWei: ethToWei(opt.float ?? "0.01"),
-    ssh: { kex: opt.kex ?? "mlkem768x25519-sha256", identity: join(dir, "id_ed25519"), knownHosts: join(dir, "known_hosts"), port: opt.port },
+    ssh: { kex: opt.kex ?? "mlkem768x25519-sha256", identity: join(dir, "id_ed25519"), knownHosts: join(dir, "known_hosts"), port: opt.port ?? state.sshPort },
     fetch: opt.fetch, costsFetch: opt.costsFetch, ask: opt.ask, save, interactive: opt.interactive ?? !!process.stdin.isTTY,
     ensRpc: opt["ens-rpc"] ?? process.env.ENS_RPC ?? DEFAULT_ENS_RPC,
     sleep: opt.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
@@ -155,7 +155,7 @@ export async function down({ name, opt, log = console.log, spawn = realSpawn, re
       log(`  aleph ${args.slice(0, 2).join(" ")}: ${r.code === 0 ? "ok" : `FAILED (${(r.stderr || r.stdout).trim().slice(0, 200)})`}`);
       if (r.code !== 0) return EXIT.failed;
     }
-    for (const field of ["vmId", "host", "hostKeyFingerprint", "kex", "tee", "agent", "proposal"]) delete state[field];
+    for (const field of ["vmId", "host", "sshPort", "hostKeyFingerprint", "kex", "tee", "agent", "proposal"]) delete state[field];
     writeFileSync(`${statePath}.tmp`, JSON.stringify(state, null, 2) + "\n", { mode: 0o600 });
     renameSync(`${statePath}.tmp`, statePath);
     for (const file of ["known_hosts", "consent.sh"]) {

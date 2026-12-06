@@ -4,6 +4,8 @@
 // negotiated algorithm is read back from `ssh -v` and compared. Secrets (the Venice key) travel on
 // stdin only, never in argv, and only through a session that passed this check.
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, renameSync, rmSync, writeFileSync } from "node:fs";
 
 export const KEX_MLKEM = "mlkem768x25519-sha256"; // ML-KEM-768 + X25519, OpenSSH >= 9.9
 export const KEX_SNTRUP = "sntrup761x25519-sha512@openssh.com"; // hybrid, but NTRU Prime, not ML-KEM
@@ -57,4 +59,37 @@ export function remote(ctx, host, command, { input = "", timeout } = {}) {
 export function ok(res, what) {
   if (res.code !== 0) throw new Error(`${what} failed (exit ${res.code}): ${res.stderr.slice(-400)}`);
   return res;
+}
+
+const networkFailure = /connection refused|no route to host|network is unreachable|operation timed out|connection timed out|could not resolve hostname/i;
+
+export function hostFingerprint(ctx, knownHosts) {
+  const fingerprint = ok(ctx.spawn("ssh-keygen", ["-lf", knownHosts]), "ssh-keygen -lf").stdout.trim().split(/\s+/)[1];
+  if (!fingerprint?.startsWith("SHA256:")) throw new Error("could not read SSH host key fingerprint");
+  return fingerprint;
+}
+
+/** Return a retryable transport error, or verify and pin the endpoint's host key. */
+export function probeSsh(ctx, { host, port }, expected, useSavedHost) {
+  const saved = ctx.ssh.knownHosts;
+  const knownHosts = useSavedHost && existsSync(saved) ? saved : `${saved}.${randomUUID()}.tmp`;
+  try {
+    if (knownHosts !== saved) {
+      const address = host.split("@").at(-1).replace(/^\[|\]$/g, "");
+      const scan = ctx.spawn("ssh-keyscan", ["-T", "8", "-t", "ed25519", ...(port ? ["-p", String(port)] : []), address], { timeout: 12000 });
+      if (scan.code !== 0 || !scan.stdout.trim()) {
+        return { unreachable: (scan.stderr || scan.error || "no ed25519 host key returned").trim() };
+      }
+      writeFileSync(knownHosts, scan.stdout, { mode: 0o600, flag: "wx" });
+    }
+    const fingerprint = hostFingerprint(ctx, knownHosts);
+    if (expected && fingerprint !== expected) throw new Error(`host key ${fingerprint} differs from pinned ${expected}`);
+    const probe = remote({ ...ctx, ssh: { ...ctx.ssh, knownHosts, port } }, host, "true");
+    if (probe.code !== 0 && !probe.kex && networkFailure.test(probe.stderr)) return { unreachable: probe.stderr };
+    ok(probe, "ssh probe");
+    if (knownHosts !== saved) renameSync(knownHosts, saved);
+    return { fingerprint, kex: probe.kex };
+  } finally {
+    if (knownHosts !== saved) rmSync(knownHosts, { force: true });
+  }
 }
