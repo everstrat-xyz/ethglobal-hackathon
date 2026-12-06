@@ -42,6 +42,9 @@ function keyFileProblem(path, what) {
 
 const rd = (ctx, to, sig, ...a) => ctx.c.call(to, encodeStatic(sig, ...a));
 const balanceOf = async (ctx, a) => BigInt(await ctx.c.rpc("eth_getBalance", [a, "latest"]));
+const IPV6 = /\b(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}\b|\b(?:[0-9a-f]{1,4}:){2,6}(?::[0-9a-f]{1,4}){1,5}\b/i;
+/** Child env for `aleph`: the operator key reaches it through the environment, never argv. */
+export const alephEnv = (ctx) => ({ ...process.env, ALEPH_PRIVATE_KEY: "0x" + Buffer.from(ctx.operatorKey).toString("hex") });
 const hasVm = (ctx) => !!ctx.state.host;
 const target = (ctx) => ctx.state.host;
 const R = (ctx, cmd, o) => remote(ctx, target(ctx), cmd, o);
@@ -102,11 +105,29 @@ export const steps = [
       if (!existsSync(ctx.ssh.identity)) ok(ctx.spawn("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", `everfleet-${ctx.name}`, "-f", ctx.ssh.identity]), "ssh-keygen");
       const pub = `${ctx.ssh.identity}.pub`;
       if (ctx.opt.host) { ctx.state.host = ctx.opt.host; ctx.log(`    using existing VM ${ctx.state.host}; authorize ${pub} on it if you have not`); return; }
-      // The aleph CLI flags below follow its documented `instance create`; they have not been run against the live network.
-      const made = ok(ctx.spawn("aleph", ["instance", "create", "--name", ctx.name, "--image", ctx.opt.image ?? "ubuntu26", "--size", ctx.opt.size ?? "1vcpu-2gb", "--ssh-pubkey-file", pub], { timeout: 600000 }), "aleph instance create");
-      const ip = `${made.stdout}\n${made.stderr}`.match(/\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b/i)?.[0];
-      if (!ip) throw new Error("aleph created an instance but printed no IPv6 address; read it from `aleph instance list` and rerun with --host root@<ipv6>");
-      ctx.state.host = `root@${ip}`;
+      const aleph = (args, o = {}) => ctx.spawn("aleph", args, { env: alephEnv(ctx), timeout: 300000, ...o });
+
+      if (!ctx.state.vmId) {
+        const price = aleph(["instance", "price", "--size", ctx.opt.size ?? "1vcpu-2gb"]);
+        if (price.code === 0) ctx.log(`    price: ${price.stdout.trim().split("\n").join(" | ").slice(0, 300)}`);
+        // This is where money is committed: the instance bills until `everfleet down` (or `aleph instance delete`).
+        const made = ok(aleph(["instance", "create", ctx.name, "--image", ctx.opt.image ?? "ubuntu26", "--size", ctx.opt.size ?? "1vcpu-2gb",
+          "--ssh-pubkey-file", pub, "--chain", "ETH", "--json"]), "aleph instance create");
+        const id = `${made.stdout}\n${made.stderr}`.match(/\b[0-9a-f]{64}\b/i)?.[0];
+        if (!id) throw new Error(`aleph created an instance but printed no item hash: ${made.stdout.slice(-300)}`);
+        ctx.state.vmId = id.toLowerCase();
+        ctx.log(`    instance ${ctx.state.vmId} created (billing until \`everfleet down ${ctx.name}\`)`);
+      }
+      const started = aleph(["instance", "start", ctx.state.vmId, "--json"]);
+      if (started.code !== 0) ctx.log(`    start: ${(started.stderr || started.stdout).trim().slice(0, 200)} (may already be allocated)`);
+      // The CRN needs a while to boot the VM and report its IPv6.
+      for (let i = 0; i < (ctx.opt["vm-wait"] ?? 60); i++) {
+        const shown = aleph(["instance", "show", ctx.state.vmId, "--verbose", "--json"]);
+        const ip = shown.stdout.match(IPV6)?.[0];
+        if (ip) { ctx.state.host = `root@${ip}`; ctx.log(`    VM address ${ip}`); return; }
+        await ctx.sleep(10000);
+      }
+      throw new Error(`instance ${ctx.state.vmId} has no IPv6 yet; rerun \`everfleet up ${ctx.name}\` to keep waiting`);
     },
   },
   {

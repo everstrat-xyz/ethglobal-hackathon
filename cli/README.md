@@ -14,6 +14,7 @@ node src/index.mjs <command>        # or: npm run everfleet -- <command>
 | `audit-permissions [--dao 0x…]` | read, writes `docs/evidence/permissions.json` | Recomputes the permission matrix from chain, asserts the design invariants, prints a sha256. |
 | `status [--host user@host]` | read | Reports the local SSH client's hybrid KEX support, the negotiated KEX to the VM, and a TLS probe of Venice (reported, no PQ claim). |
 | `up <name> [--arm] …` | dry-run by default; `--arm` writes | Brings an agent up. See below. |
+| `down <name> --operator-key-file F` | writes | Erases the VM's data on the Aleph node and forgets the instance, which **stops billing**. |
 | `pause --as <guardian> [--send --key-file F]` | dry-run by default | Simulates, then optionally sends, `GuardianRelay.pause()`. |
 
 ## `everfleet up`
@@ -32,17 +33,18 @@ node src/index.mjs up homie \
 | # | Step | What it does | Skipped when |
 |---|---|---|---|
 | 1 | `preflight` | Chain id, operator balance, SSH client has a hybrid KEX, key-file permissions, VM source, ERC-8004 identity owned by the DAO. | never |
-| 2 | `vm` | Generates an ed25519 key; uses `--host`, or runs `aleph instance create`. | host is in state |
+| 2 | `vm` | Generates an ed25519 key; uses `--host`, or runs `aleph instance create` (image `ubuntu26`, size `1vcpu-2gb`), `start`, then polls `show --verbose` for the VM's IPv6. The operator key is the Aleph account, passed to `aleph` in its environment. **This is where money is spent.** | host is in state |
 | 3 | `tee` | Records `tee: none`. SEV-SNP verification is not implemented. | recorded |
 | 4 | `ssh` | Pins the host key, then proves the negotiated KEX equals the required one. | never |
-| 5 | `bootstrap` | Unpacks `keyd`, installs a checksum-pinned Node, `npm ci`, installs Hermes, writes `hermes-run`. | `keyd` and `hermes-run` exist |
+| 5 | `bootstrap` | Unpacks `keyd`, installs a checksum-pinned Node, `npm ci`; installs Hermes non-interactively at a pinned commit (installer pinned by checksum); writes the Venice provider config, the Everhomie persona (`vm/hermes/SOUL.md`) and the `dao-liquidity-planner` skill into `/opt/hermes-home`; writes `hermes-run`. | `keyd`, `hermes-run` and `hermes` exist |
 | 6 | `keygen` | `keyd init` in the VM: secp256k1 wallet and ML-DSA-44 key. Only public values come back. | never (idempotent) |
 | 7 | `venice` | Sends the Venice key over stdin to `/run/keyd/venice` (tmpfs), then probes the API from the VM. | key present on VM |
-| 8 | `identity` | Confirms the ERC-8004 identity is DAO-owned. It does not register new identities. | never |
-| 9 | `fund` | Sends the gas float (`--float`, default 0.01 ETH; `attestPQ` is ~13M gas, so check the gas price: about 0.00003 ETH at 0.002 gwei) to the agent wallet. | balance ≥ float |
-| 10 | `governance` | Runs `ops/governance.sh identity`: creates the humanSPP proposal (wallet consent signed in the VM, seat swap, keys, ENS key records). **Stops with exit 3** until humans execute it. | seat already bound to the VM's keys |
-| 11 | `relay` | A guardian transaction: `GuardianRelay.setAgentWallet`, so the agent can self-pause. | relay already lists the wallet |
-| 12 | `attest` | The VM signs a digest with ML-DSA; the agent wallet sends `attestPQ`. Then `verify` runs. | `PQAttested` already logged |
+| 8 | `agent` | Smoke test on the VM: `hermes-run` must answer `READY` through Venice and the skill must be installed. | never |
+| 9 | `identity` | Confirms the ERC-8004 identity is DAO-owned. It does not register new identities. | never |
+| 10 | `fund` | Sends the gas float (`--float`, default 0.01 ETH; `attestPQ` is ~13M gas, so check the gas price: about 0.00003 ETH at 0.002 gwei) to the agent wallet. | balance ≥ float |
+| 11 | `governance` | Runs `ops/governance.sh identity`: creates the humanSPP proposal (wallet consent signed in the VM, seat swap, keys, ENS key records). **Stops with exit 3** until humans execute it. | seat already bound to the VM's keys |
+| 12 | `relay` | A guardian transaction: `GuardianRelay.setAgentWallet`, so the agent can self-pause. | relay already lists the wallet |
+| 13 | `attest` | The VM signs a digest with ML-DSA; the agent wallet sends `attestPQ`. Then `verify` runs. | `PQAttested` already logged |
 
 Every step reads the truth (chain, VM or state file) before acting, so `up` can be re-run after any failure or after the proposal executes. State lives in `.everfleet/<name>/state.json` and holds public data only.
 
@@ -66,7 +68,15 @@ Exit codes: 0 ok, 1 failed, 2 usage, 3 waiting on humans.
 
 Rehearsed against a Sepolia fork with a local `sshd` standing in for the VM: [`docs/evidence/up-fork-rehearsal.md`](../docs/evidence/up-fork-rehearsal.md). `keyd`'s address, EIP-712 consent signature and signed transactions are tested byte-for-byte against `cast`, and its ML-DSA signature is accepted by the live Sepolia verifier.
 
-Not verified: Aleph provisioning, `bootstrap.sh`, the Hermes install and its Venice configuration, ML-KEM (needs OpenSSH ≥ 9.9 on the operator side).
+Also verified: Hermes with this exact config and persona, in a throwaway home, answered through Venice and ran the skill's validator against the live Sepolia envelope (V1–V6 pass). The Aleph flow is tested against a fake `aleph` CLI, using the flags from Aleph's CLI documentation.
+
+Not verified: a real Aleph instance (no funded account yet), `bootstrap.sh` on a real VM, ML-KEM (needs OpenSSH ≥ 9.9 on the operator side).
+
+### Running it for real
+
+- Run `up` from a machine with **glibc ≥ 2.38** (the `aleph` binary needs it) and **OpenSSH ≥ 9.9** (ML-KEM). A current Ubuntu 26.04 or macOS machine works.
+- The operator key must be funded on Sepolia (a few cents of gas) **and** be an Aleph account with credits or ALEPH, which is the real-money part. `aleph instance price --size 1vcpu-2gb` shows the cost.
+- Run `everfleet down <name>` when you are done, or the instance keeps billing.
 
 ## Layout
 

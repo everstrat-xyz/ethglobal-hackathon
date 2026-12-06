@@ -112,3 +112,75 @@ test("Venice key travels on stdin only: never in argv, state or logs", async () 
   assert.ok(!seen.some((c) => c.args.join(" ").includes(SECRET)), "key must not appear in any argv");
   assert.ok(!JSON.stringify(ctx.state).includes(SECRET) && !logs.join().includes(SECRET));
 });
+
+// ── Aleph provisioning (fake `aleph` CLI) ────────────────────────────────────────────────────
+const HASH = "ab".repeat(32);
+function fakeAleph({ showAfter = 2 } = {}) {
+  const calls = []; let shows = 0;
+  const spawn = (cmd, args, o = {}) => {
+    calls.push({ cmd, args, env: o.env });
+    if (cmd === "ssh-keygen") { writeFileSync(args[args.indexOf("-f") + 1] + ".pub", "ssh-ed25519 AAAA test\n"); return { code: 0, stdout: "", stderr: "" }; }
+    if (cmd !== "aleph") return { code: 1, stdout: "", stderr: "" };
+    const [, sub] = args;
+    if (sub === "price") return { code: 0, stdout: "1vcpu-2gb: 3 credits/h\n", stderr: "" };
+    if (sub === "create") return { code: 0, stdout: JSON.stringify({ item_hash: HASH }), stderr: "" };
+    if (sub === "start") return { code: 0, stdout: "{}", stderr: "" };
+    if (sub === "show") return { code: 0, stdout: ++shows >= showAfter ? JSON.stringify({ networking: { ipv6: "2a01:240:ad00:2100:3:ab:cd:1" } }) : "{}", stderr: "" };
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  return { spawn, calls };
+}
+const OPKEY = Uint8Array.from(Buffer.from("22".repeat(32), "hex"));
+const vmCtx = (spawn, over = {}) => {
+  const dir = mkdtempSync(join(tmpdir(), "vm-"));
+  return { spawn, log: () => {}, sleep: async () => {}, opt: {}, name: "homie", dir, state: {}, operatorKey: OPKEY,
+    ssh: { kex: KEX_MLKEM, identity: join(dir, "id_ed25519"), knownHosts: join(dir, "kh") }, ...over };
+};
+
+test("vm step: creates the instance, starts it, polls for the IPv6; the key is in env, not argv", async () => {
+  const { steps } = await import("./steps.mjs");
+  const f = fakeAleph(), ctx = vmCtx(f.spawn);
+  await steps.find((s) => s.id === "vm").run(ctx);
+  assert.equal(ctx.state.vmId, HASH);
+  assert.equal(ctx.state.host, "root@2a01:240:ad00:2100:3:ab:cd:1");
+  const subs = f.calls.filter((c) => c.cmd === "aleph").map((c) => c.args[1]);
+  assert.deepEqual(subs.slice(0, 3), ["price", "create", "start"]);
+  assert.ok(subs.filter((s) => s === "show").length >= 2, "polled until the address appeared");
+  const keyHex = "22".repeat(32);
+  for (const c of f.calls.filter((c) => c.cmd === "aleph")) {
+    assert.ok(!c.args.join(" ").includes(keyHex), "operator key must not be in argv");
+    assert.equal(c.env.ALEPH_PRIVATE_KEY, "0x" + keyHex);
+  }
+  assert.ok(f.calls.find((c) => c.args?.[1] === "create").args.includes("ubuntu26"));
+});
+
+test("vm step: resumes without paying twice, and reports a VM that never gets an address", async () => {
+  const { steps } = await import("./steps.mjs");
+  const f = fakeAleph({ showAfter: 9999 }), ctx = vmCtx(f.spawn, { state: { vmId: HASH }, opt: { "vm-wait": 3 } });
+  await assert.rejects(steps.find((s) => s.id === "vm").run(ctx), /no IPv6 yet; rerun/);
+  assert.ok(!f.calls.some((c) => c.args?.[1] === "create"), "an existing instance must not be created again");
+});
+
+test("down: erases the VM data, then forgets the instance, then clears state", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "down-")), logs = [];
+  const sd = join(dir, "homie"); (await import("node:fs")).mkdirSync(sd);
+  writeFileSync(join(sd, "state.json"), JSON.stringify({ vmId: HASH, host: "root@h", agent: { agentWallet: "0x1" } }));
+  const calls = [];
+  const spawn = (cmd, args, o) => { calls.push({ args, env: o?.env }); return { code: 0, stdout: "", stderr: "" }; };
+  const { down } = await import("./index.mjs");
+  const code = await down({ name: "homie", opt: { "state-dir": dir, "operator-key-file": "x" }, log: (l) => logs.push(l), spawn, readKeyFile: () => OPKEY });
+  assert.equal(code, EXIT.ok, logs.join("\n"));
+  assert.deepEqual(calls.map((c) => c.args[1]), ["erase", "delete"]);
+  assert.ok(calls[1].args.includes("--yes"));
+  const st = JSON.parse(readFileSync(join(sd, "state.json"), "utf8"));
+  assert.ok(!st.vmId && !st.host && st.agent, "VM fields cleared, agent identity kept");
+});
+
+test("down: stops (and keeps state) if the erase fails, so billing is not silently left running", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "down-")), sd = join(dir, "homie");
+  (await import("node:fs")).mkdirSync(sd); writeFileSync(join(sd, "state.json"), JSON.stringify({ vmId: HASH }));
+  const { down } = await import("./index.mjs"); const calls = [];
+  const code = await down({ name: "homie", opt: { "state-dir": dir }, log: () => {}, readKeyFile: () => OPKEY, spawn: (c, a) => { calls.push(a[1]); return { code: 1, stdout: "", stderr: "boom" }; } });
+  assert.equal(code, EXIT.failed); assert.deepEqual(calls, ["erase"]);
+  assert.equal(JSON.parse(readFileSync(join(sd, "state.json"), "utf8")).vmId, HASH);
+});

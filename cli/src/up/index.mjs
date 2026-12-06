@@ -25,6 +25,7 @@ export async function up({ name, opt, deployment, rpc, log = console.log, spawn 
     name, opt, d: deployment, rpc, c: client(rpc), state, dir, spawn, log, arm,
     floatWei: ethToWei(opt.float ?? "0.01"),
     ssh: { kex: opt.kex ?? "mlkem768x25519-sha256", identity: join(dir, "id_ed25519"), knownHosts: join(dir, "known_hosts"), port: opt.port },
+    sleep: opt.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
     keydLib: async () => (keydLib ??= await import("../../vm/keyd.mjs")),
   };
   ctx.spawnArgsForShell = () => sshArgs(ctx.ssh).map(shq).join(" ");
@@ -71,6 +72,30 @@ export async function up({ name, opt, deployment, rpc, log = console.log, spawn 
   if (failed?.pending) { log("waiting on humans; rerun the same command when the proposal has executed."); return EXIT.pending; }
   if (failed || preflightFailed) return EXIT.failed;
   if (arm && verify) { log(""); return await verify(state.agent); }
+  return EXIT.ok;
+}
+
+/**
+ * `everfleet down <name>`: stop the money. Erases the VM's data on the CRN and forgets the INSTANCE message
+ * (which ends billing). Wallet keys die with the VM's tmpfs; the DAO-side identity is not touched.
+ */
+export async function down({ name, opt, log = console.log, spawn = realSpawn, readKeyFile }) {
+  const dir = resolve(opt["state-dir"] ?? ".everfleet", name ?? "");
+  const statePath = join(dir, "state.json");
+  if (!name || !existsSync(statePath)) { log(`everfleet down: no state for "${name}" in ${dir}`); return EXIT.usage; }
+  const state = JSON.parse(readFileSync(statePath, "utf8"));
+  if (!state.vmId) { log("everfleet down: this agent has no Aleph instance in state (it used --host); nothing to delete"); return EXIT.ok; }
+  const key = readKeyFile(opt["operator-key-file"]);
+  const env = { ...process.env, ALEPH_PRIVATE_KEY: "0x" + Buffer.from(key).toString("hex") };
+  log(`everfleet down ${name}: instance ${state.vmId}`);
+  for (const args of [["instance", "erase", state.vmId], ["instance", "delete", state.vmId, "--yes", "--reason", "everfleet down"]]) {
+    const r = spawn("aleph", args, { env, timeout: 300000 });
+    log(`  aleph ${args.slice(0, 2).join(" ")}: ${r.code === 0 ? "ok" : `FAILED (${(r.stderr || r.stdout).trim().slice(0, 200)})`}`);
+    if (r.code !== 0) return EXIT.failed;
+  }
+  delete state.vmId; delete state.host;
+  writeFileSync(statePath, JSON.stringify(state, null, 2) + "\n", { mode: 0o600 });
+  log("  billing stopped; local keys for this VM are gone with it");
   return EXIT.ok;
 }
 
