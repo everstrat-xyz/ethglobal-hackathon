@@ -397,7 +397,7 @@ contract DeployDao is Script {
     function _uninstallAdmin() internal {
         // The plugin's applied block must be strictly older than the prepare record, or
         // `validatePreparedSetupId` reverts `SetupNotApplicable`. Roll *before* preparing.
-        vm.roll(block.number + 1);
+        vm.roll(block.number + 100);
 
         PermissionLibMin.MultiTargetPermission[] memory revoke =
             IPspMin(psp).prepareUninstallation(
@@ -413,8 +413,6 @@ contract DeployDao is Script {
         console2.log("revoke where", revoke[0].where);
         console2.log("revoke who", revoke[0].who);
         console2.logBytes32(revoke[0].permissionId);
-        vm.roll(block.number + 2);
-
         Action[] memory a = new Action[](3);
         a[0] = Action(dao, 0, abi.encodeCall(IDaoMin.grant, (dao, psp, OsxIds.ROOT)));
         // `applyUninstallation` is `canApply`-gated on the DAO: the PSP needs the permission back for the
