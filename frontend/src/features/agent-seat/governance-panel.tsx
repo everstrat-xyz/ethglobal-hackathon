@@ -7,21 +7,17 @@ import {
   AccordionPanel,
   AccordionTrigger,
 } from "@ui-sdk/react/accordion";
+import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 import {
-  ANALYTICS_LABEL_CLASS,
   ANALYTICS_PANEL_CLASS,
+  ANALYTICS_SECTION_CLASS,
 } from "@/components/ui/analytics-layout";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { ConfirmDemoAction } from "./demo-controls";
 import type { DemoRole, DemoState } from "./demo-model";
-import {
-  Mono,
-  PanelHeader,
-  SourceTag,
-  type StatusKind,
-  StatusMark,
-} from "./ledger";
+import { PanelHeader, type StatusKind, StatusMark } from "./ledger";
 
 const changes = {
   mandate: {
@@ -112,15 +108,6 @@ const initialApproval = {
   executed: false,
 };
 
-function RecordFact({ label, value }: { label: string; value: string }) {
-  return (
-    <span className="flex items-baseline justify-between gap-3 sm:justify-end">
-      <span className={ANALYTICS_LABEL_CLASS}>{label}</span>
-      <Mono className="text-right sm:min-w-[7ch]">{value}</Mono>
-    </span>
-  );
-}
-
 export function GovernancePanel({
   role,
   onApply,
@@ -151,19 +138,16 @@ export function GovernancePanel({
     {
       title: "Multisig approval",
       detail: `${approval.guardians.length} of 2 approvals`,
-      complete: signed,
       current: !signed,
     },
     {
       title: "Timelock",
       detail: approval.waited ? "Elapsed" : "10 min",
-      complete: approval.waited,
       current: signed && !approval.waited,
     },
     {
       title: "DAO execution",
       detail: approval.executed ? "Applied in demo" : "After timelock",
-      complete: approval.executed,
       current: ready && !approval.executed,
     },
   ];
@@ -191,12 +175,13 @@ export function GovernancePanel({
       <PanelHeader
         id="governance-heading"
         title="DAO changes"
-        note="Human proposal #4 · simulated · select one change"
+        note="Choose a change to simulate"
       />
       <Accordion
+        aria-label="DAO proposal changes"
         value={[action]}
         onValueChange={(next) => select(next[0] as GovernanceAction)}
-        className="divide-y divide-border"
+        className="divide-y divide-border px-5 pb-3 sm:px-6"
       >
         {changeKeys.map((key) => {
           const row = changes[key];
@@ -205,132 +190,131 @@ export function GovernancePanel({
           return (
             <AccordionItem key={key} value={key}>
               <AccordionHeader>
-                <AccordionTrigger className="grid w-full gap-x-6 gap-y-2 p-3 text-left hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:grid-cols-[minmax(0,1fr)_auto]">
-                  <span className="flex min-w-0 flex-col items-start gap-1">
-                    <StatusMark kind={selected ? stageKind : "muted"}>
-                      {selected ? stage : "Not proposed"}
-                    </StatusMark>
-                    <span className="text-sm font-semibold">{row.title}</span>
-                    <span className="text-[13px] leading-5 font-normal text-muted-foreground">
-                      {row.detail}
-                    </span>
-                    <span className="font-mono text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">
-                      {row.call}
-                    </span>
-                  </span>
-                  <span className="flex flex-col gap-1 font-normal">
-                    <RecordFact
-                      label="Approvals"
-                      value={`${selected ? approval.guardians.length : 0} of 2`}
-                    />
-                    <RecordFact
-                      label="Timelock"
-                      value={selected && approval.waited ? "elapsed" : "10 min"}
+                <AccordionTrigger className="group flex w-full flex-wrap items-center justify-between gap-2 rounded-md py-3 text-left hover:bg-hover">
+                  <span className="font-semibold">{row.title}</span>
+                  <span className="ml-auto flex items-center gap-2">
+                    {selected ? (
+                      <StatusMark kind={stageKind}>{stage}</StatusMark>
+                    ) : null}
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-muted-foreground transition-transform group-data-open:rotate-180"
                     />
                   </span>
                 </AccordionTrigger>
               </AccordionHeader>
-              <AccordionPanel className="border-t border-border bg-surface-inset">
-                <ol
-                  aria-label="Governance stages"
-                  className="divide-y divide-border"
+              <AccordionPanel className="pb-4">
+                <div
+                  className={cn(
+                    ANALYTICS_SECTION_CLASS,
+                    "flex flex-col gap-3 p-4",
+                  )}
                 >
-                  {stages.map(({ title, detail, complete, current }) => (
-                    <li
-                      key={title}
-                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2.5"
-                    >
-                      <StatusMark
-                        kind={complete ? "done" : current ? stageKind : "muted"}
-                      >
-                        {title}
-                        <span className="sr-only">
-                          {complete ? ", complete" : ", not complete"}
-                        </span>
-                      </StatusMark>
-                      <span className="ml-auto flex items-baseline gap-1 text-right">
-                        <Mono>{detail}</Mono>
-                        <SourceTag source="DEMO" />
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-
-                {!signed ? (
-                  <div className="flex flex-col gap-2 border-t border-border p-3">
-                    <p className="text-muted-foreground">
-                      {role === "guardian"
-                        ? "Simulate approvals from any two distinct guardians."
-                        : "Choose the Guardian view to simulate multisig approvals."}
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {[1, 2, 3].map((guardian) => (
-                        <Button
-                          key={guardian}
-                          type="button"
-                          variant="outline"
-                          disabled={
-                            role !== "guardian" ||
-                            approval.guardians.includes(guardian)
-                          }
-                          onClick={() => sign(guardian)}
-                        >
-                          {approval.guardians.includes(guardian)
-                            ? `Guardian ${guardian} approved`
-                            : `Approve as Guardian ${guardian}`}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-                {signed && !approval.waited ? (
-                  <div className="border-t border-border p-3">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() =>
-                        setApproval((value) => ({ ...value, waited: true }))
-                      }
-                    >
-                      Fast-forward timelock
-                    </Button>
-                  </div>
-                ) : null}
-                {ready && !approval.executed ? (
-                  <div className="border-t border-border p-3">
-                    <ConfirmDemoAction
-                      action="governance"
-                      disabled={revoked && action === "resume"}
-                      onConfirm={() => {
-                        if (
-                          !ready ||
-                          approval.executed ||
-                          (revoked && action === "resume")
-                        )
-                          return;
-                        onApply(action);
-                        setApproval((value) => ({ ...value, executed: true }));
-                      }}
-                    />
-                    {revoked && action === "resume" ? (
-                      <p className="mt-2 text-muted-foreground">
-                        The seat must be granted again before the agent can
-                        resume.
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-                {approval.executed ? (
-                  <div
-                    aria-live="polite"
-                    className="border-t border-border p-3"
+                  <p className="leading-6">{row.detail}</p>
+                  <ol
+                    aria-label="Governance stages"
+                    className="grid gap-3 sm:grid-cols-3"
                   >
-                    <p className="font-semibold">DAO proposal executed</p>
-                    <p className="mt-1 font-mono text-xs [overflow-wrap:anywhere]">
-                      Simulated receipt · {change.call}
+                    {stages.map(({ title, detail, current }) => (
+                      <li
+                        key={title}
+                        aria-current={current ? "step" : undefined}
+                      >
+                        <span className="block font-medium">{title}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {detail}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+
+                  {!signed ? (
+                    <div className="flex flex-col gap-2 border-t border-border pt-3">
+                      <p className="text-muted-foreground">
+                        {role === "guardian"
+                          ? "Simulate approvals from any two distinct guardians."
+                          : "Choose the Guardian view to simulate multisig approvals."}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {[1, 2, 3].map((guardian) => (
+                          <Button
+                            key={guardian}
+                            type="button"
+                            variant="outline"
+                            disabled={
+                              role !== "guardian" ||
+                              approval.guardians.includes(guardian)
+                            }
+                            onClick={() => sign(guardian)}
+                          >
+                            {approval.guardians.includes(guardian)
+                              ? `Guardian ${guardian} approved`
+                              : `Approve as Guardian ${guardian}`}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  {signed && !approval.waited ? (
+                    <div className="border-t border-border pt-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() =>
+                          setApproval((value) => ({ ...value, waited: true }))
+                        }
+                      >
+                        Fast-forward timelock
+                      </Button>
+                    </div>
+                  ) : null}
+                  {ready && !approval.executed ? (
+                    <div className="border-t border-border pt-3">
+                      <ConfirmDemoAction
+                        action="governance"
+                        disabled={revoked && action === "resume"}
+                        onConfirm={() => {
+                          if (
+                            !ready ||
+                            approval.executed ||
+                            (revoked && action === "resume")
+                          )
+                            return;
+                          onApply(action);
+                          setApproval((value) => ({
+                            ...value,
+                            executed: true,
+                          }));
+                        }}
+                      />
+                      {revoked && action === "resume" ? (
+                        <p className="mt-2 text-muted-foreground">
+                          The seat must be granted again before the agent can
+                          resume.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {approval.executed ? (
+                    <div
+                      aria-live="polite"
+                      className="border-t border-border pt-3"
+                    >
+                      <p className="font-semibold">DAO proposal executed</p>
+                      <p className="mt-1 font-mono text-xs [overflow-wrap:anywhere]">
+                        Simulated receipt · {change.call}
+                      </p>
+                    </div>
+                  ) : null}
+                  <details className="text-xs text-muted-foreground">
+                    <summary className="w-fit rounded-sm py-1 font-medium">
+                      Contract call
+                    </summary>
+                    <p className="mt-1 font-mono [overflow-wrap:anywhere]">
+                      Proposal #4 · {row.call}
                     </p>
-                  </div>
-                ) : null}
+                  </details>
+                </div>
               </AccordionPanel>
             </AccordionItem>
           );

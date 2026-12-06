@@ -1,15 +1,24 @@
 "use client";
 
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from "@ui-sdk/react/collapsible";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
-import { CheckIcon, RotateCcwIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  RotateCcwIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import { useState } from "react";
 import {
   ANALYTICS_CONTAINER_CLASS,
-  ANALYTICS_LABEL_CLASS,
   ANALYTICS_PANEL_CLASS,
-  LEDGER_HEAD_CLASS,
+  ANALYTICS_SECTION_CLASS,
 } from "@/components/ui/analytics-layout";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ActivityLedger } from "./activity-ledger";
@@ -33,7 +42,6 @@ import {
   type GovernanceAction,
   GovernancePanel,
 } from "./governance-panel";
-import { StatusMark } from "./ledger";
 import { ProposalPanel } from "./proposal-panel";
 
 const scenarioOptions = (Object.keys(scenarioCopy) as ProposalScenario[]).map(
@@ -68,20 +76,11 @@ function matchesFilter({ proposal }: DemoState, filter: LedgerFilter) {
   return filter === "all" || proposal === filter;
 }
 
-const barItemClass = cn(
-  LEDGER_HEAD_CLASS,
-  "inline-flex h-full items-center gap-1.5 px-2.5 whitespace-nowrap hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-);
+const tabClass =
+  "flex h-10 flex-1 items-center justify-center rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-hover hover:text-foreground data-selected:bg-brand data-selected:text-brand-foreground sm:px-4";
 
-const filterClass = cn(
-  barItemClass,
-  "data-disabled:opacity-50 data-pressed:bg-surface-soft data-pressed:text-foreground",
-);
-
-const tabClass = cn(
-  barItemClass,
-  "data-selected:text-foreground data-selected:shadow-[inset_0_-2px_0_var(--brand)]",
-);
+const filterClass =
+  "rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-hover hover:text-foreground data-pressed:bg-brand data-pressed:text-brand-foreground";
 
 export function AgentSeatDemo() {
   const [state, setState] = useState(initialDemoState);
@@ -96,23 +95,6 @@ export function AgentSeatDemo() {
         (option) =>
           option.value !== "blocked" && option.value !== "budgetBlocked",
       );
-  const records = [state];
-  const stats = [
-    { label: "Total", hiddenLabel: "proposals", value: records.length },
-    {
-      label: "Active",
-      value: records.filter(
-        (record) =>
-          matchesFilter(record, "review") || matchesFilter(record, "ready"),
-      ).length,
-    },
-    {
-      label: "Executed",
-      value: records.filter((record) => matchesFilter(record, "executed"))
-        .length,
-    },
-  ];
-  const activeFilter = filters.find((option) => option.value === filter);
 
   function runAction(action: DemoAction) {
     setState((current) => applyAction(current, action));
@@ -123,42 +105,25 @@ export function AgentSeatDemo() {
   }
 
   return (
-    <div className={cn(ANALYTICS_CONTAINER_CLASS, "py-4 text-[13px]")}>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 className="font-mono text-2xl leading-8 font-medium tracking-tight [overflow-wrap:anywhere]">
-          {demoAgent.ensName}
-        </h1>
-        <p className="text-xs text-muted-foreground">
-          {demoAgent.dao} · Aragon OSx
-        </p>
-        <div className="flex items-center gap-x-4 sm:ml-auto">
-          <span className={ANALYTICS_LABEL_CLASS}>
-            {demoAgent.network} demo
-          </span>
-          <StatusMark kind={state.revoked || state.paused ? "halted" : "done"}>
-            {state.revoked ? "Revoked" : state.paused ? "Paused" : "Active"}
-          </StatusMark>
+    <div
+      className={cn(
+        ANALYTICS_CONTAINER_CLASS,
+        "pt-5 pb-10 text-sm sm:pt-8 md:pb-16",
+      )}
+    >
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3 sm:mb-8">
+        <div>
+          <h1 className="text-4xl leading-none font-semibold tracking-[-0.05em] sm:text-5xl">
+            Agent Seat
+          </h1>
+          <p className="mt-2 max-w-[54ch] text-base leading-6 text-muted-foreground">
+            Review agent proposals and simulate governance for {demoAgent.dao}.
+          </p>
         </div>
+        <Badge variant="outline" className="mt-1 bg-card">
+          {demoAgent.network} simulation
+        </Badge>
       </div>
-
-      <dl className="my-3 flex items-baseline divide-x divide-border">
-        {stats.map(({ label, hiddenLabel, value }) => (
-          <div
-            key={label}
-            className="flex items-baseline gap-2 px-3 first:pl-0"
-          >
-            <dt className={LEDGER_HEAD_CLASS}>
-              {label}
-              {hiddenLabel ? (
-                <span className="sr-only"> {hiddenLabel}</span>
-              ) : null}
-            </dt>
-            <dd className="text-2xl leading-8 font-medium tabular-nums">
-              {value}
-            </dd>
-          </div>
-        ))}
-      </dl>
 
       <Tabs
         value={tab}
@@ -166,99 +131,118 @@ export function AgentSeatDemo() {
           if (next !== null) setTab(next);
         }}
       >
-        <div className="flex items-stretch divide-x divide-border border border-border bg-card narrow:flex-col narrow:divide-x-0 narrow:divide-y">
-          <ToggleGroup
-            aria-label="Filter proposals by status"
-            value={[filter]}
-            onValueChange={([next]) => {
-              if (next !== undefined) setFilter(next);
-            }}
-            deselectable={false}
-            disabled={tab !== "proposals"}
-            className="flex min-h-8 shrink-0 flex-wrap items-stretch divide-x divide-border narrow:w-full narrow:max-w-full"
-          >
-            {filters.map(({ value, label }) => (
-              <Toggle key={value} value={value} className={filterClass}>
-                {value === filter ? (
-                  <CheckIcon aria-hidden="true" className="size-3" />
-                ) : null}
-                {label} (
-                {
-                  records.filter((record) => matchesFilter(record, value))
-                    .length
+        <Collapsible>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <TabsList
+              aria-label="Agent Seat workflow"
+              className="flex w-full rounded-full bg-surface-strong p-1 sm:w-fit"
+            >
+              <TabsTab value="proposals" className={tabClass}>
+                Agent proposals
+              </TabsTab>
+              <TabsTab value="governance" className={tabClass}>
+                DAO governance
+              </TabsTab>
+            </TabsList>
+            <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+              <DemoSelect
+                label="View as"
+                className="min-w-[7rem] flex-1 sm:flex-none"
+                items={roleOptions}
+                value={state.role}
+                onChange={(role) =>
+                  setState((current) => ({ ...current, role }))
                 }
-                )
-              </Toggle>
-            ))}
-          </ToggleGroup>
-          <TabsList
-            aria-label="Agent Seat workflow"
-            className="flex min-h-8 shrink-0 items-stretch divide-x divide-border narrow:h-9 narrow:w-full"
-          >
-            <TabsTab value="proposals" className={tabClass}>
-              Agent proposals
-            </TabsTab>
-            <TabsTab value="governance" className={tabClass}>
-              DAO governance
-            </TabsTab>
-          </TabsList>
-          <DemoSelect
-            label="View as"
-            className="min-w-40"
-            items={roleOptions}
-            value={state.role}
-            onChange={(role) => setState((current) => ({ ...current, role }))}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Reset demo"
-            title="Reset demo"
-            className="h-full focus-visible:-outline-offset-2"
-            onClick={() => {
-              setState(initialDemoState);
-              setTab("proposals");
-              setFilter("all");
-              setResetCount((count) => count + 1);
-            }}
-          >
-            <RotateCcwIcon aria-hidden="true" className="size-3.5" />
-          </Button>
-          {tab === "proposals" ? (
-            <>
-              <DemoSelect
-                label="Operation"
-                className="min-w-44"
-                items={operationOptions}
-                value={state.operation}
-                onChange={(operation) => {
-                  setState((current) => ({
-                    ...current,
-                    operation,
-                    proposal: "review",
-                  }));
-                }}
               />
-              <DemoSelect
-                label="Demo scenario"
-                className="min-w-52"
-                items={availableScenarios}
-                value={state.proposal}
-                onChange={(proposal) => {
-                  setState((current) => ({ ...current, proposal }));
+              <CollapsibleTrigger
+                render={
+                  <Button type="button" variant="outline" className="group" />
+                }
+              >
+                <SlidersHorizontalIcon aria-hidden="true" />
+                Demo settings
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className="transition-transform group-data-open:rotate-180"
+                />
+              </CollapsibleTrigger>
+            </div>
+          </div>
+          <CollapsiblePanel>
+            <div
+              className={cn(
+                ANALYTICS_SECTION_CLASS,
+                "mt-3 flex flex-wrap items-end gap-3 p-3 sm:p-4",
+              )}
+            >
+              {tab === "proposals" ? (
+                <>
+                  <DemoSelect
+                    label="Operation"
+                    className="flex-[1_1_10rem]"
+                    items={operationOptions}
+                    value={state.operation}
+                    onChange={(operation) => {
+                      setState((current) => ({
+                        ...current,
+                        operation,
+                        proposal: "review",
+                      }));
+                    }}
+                  />
+                  <DemoSelect
+                    label="Demo scenario"
+                    className="flex-[1_1_10rem]"
+                    items={availableScenarios}
+                    value={state.proposal}
+                    onChange={(proposal) => {
+                      setState((current) => ({ ...current, proposal }));
+                    }}
+                  />
+                  <ToggleGroup
+                    aria-label="Filter proposals by status"
+                    value={[filter]}
+                    onValueChange={([next]) => {
+                      if (next !== undefined) setFilter(next);
+                    }}
+                    deselectable={false}
+                    className="flex min-h-9 flex-wrap items-center gap-1"
+                  >
+                    {filters.map(({ value, label }) => (
+                      <Toggle key={value} value={value} className={filterClass}>
+                        {label}
+                      </Toggle>
+                    ))}
+                  </ToggleGroup>
+                </>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                className="ml-auto"
+                onClick={() => {
+                  setState(initialDemoState);
+                  setTab("proposals");
+                  setFilter("all");
+                  setResetCount((count) => count + 1);
                 }}
-              />
-            </>
-          ) : null}
-        </div>
+              >
+                <RotateCcwIcon aria-hidden="true" />
+                Reset demo
+              </Button>
+            </div>
+          </CollapsiblePanel>
+        </Collapsible>
 
-        <TabsPanel value="proposals" className="flex flex-col gap-3 pt-3">
+        <TabsPanel
+          value="proposals"
+          className="flex flex-col gap-4 pt-4 sm:gap-5 sm:pt-5"
+        >
           {state.role === "guardian" ? (
             <div
               className={cn(
                 ANALYTICS_PANEL_CLASS,
-                "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2",
+                "flex flex-wrap items-center justify-between gap-3 px-5 py-3",
               )}
             >
               <p className="text-muted-foreground">
@@ -277,12 +261,10 @@ export function AgentSeatDemo() {
             </div>
           ) : null}
 
-          <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
             <ProposalPanel
-              records={records.filter((record) =>
-                matchesFilter(record, filter),
-              )}
-              emptyLabel={activeFilter?.label ?? ""}
+              state={matchesFilter(state, filter) ? state : null}
+              onClearFilter={() => setFilter("all")}
               onAction={runAction}
             />
             <AgentMandate state={state} />
@@ -290,7 +272,7 @@ export function AgentSeatDemo() {
 
           <ActivityLedger {...state} />
         </TabsPanel>
-        <TabsPanel value="governance" keepMounted className="pt-3">
+        <TabsPanel value="governance" keepMounted className="pt-4 sm:pt-5">
           <GovernancePanel
             key={resetCount}
             role={state.role}

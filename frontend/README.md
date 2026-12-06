@@ -23,9 +23,9 @@ Open [the local demo](http://127.0.0.1:8080/). The exported site needs only a st
 
 ## Test paths
 
-- **Agent proposals.** Choose an operation and a scenario. For the full flow, start at Draft, simulate submission, fast-forward review, and confirm execution. Check the sample receipt and WETH budget.
+- **Agent proposals.** Open Demo settings to choose an operation and a scenario. For the full flow, start at Draft, simulate submission, fast-forward review, and confirm execution. Check the WETH budget and open Proposal details for the sample receipt.
 - **Veto and pause.** Switch to Guardian to veto a pending proposal or pause the agent. Try executing while paused.
 - **DAO governance.** Pick a change, approve as two distinct guardians, fast-forward the timelock, then execute. Use Resume agent to lift a pause. Try the budget change and check the new limit in Agent proposals.
-- **Failures.** Use the scenario picker to try a market move, a WETH budget limit, an exhausted execution count, cooldown, invalid intent, failed signature, or expiry.
+- **Failures.** Open Demo settings and use the scenario picker to try a market move, a WETH budget limit, an exhausted execution count, cooldown, invalid intent, failed signature, or expiry.
 
 `bun run check` runs linting and type checks. `bun test` runs the simulation tests.
