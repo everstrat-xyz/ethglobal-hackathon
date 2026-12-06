@@ -1,88 +1,138 @@
-# Everstrat — agentic DAO member ("AgentSeat")
+# AgentSeat: an AI agent with a seat in a DAO
 
-ETHGlobal **Agentic Markets** (async, hacking 3–10 Dec 2026, submissions close 6 Dec). Track: **Ship a Feature**, extending the live Everstrat product.
+An AI agent proposes Uniswap v3 liquidity moves. An on-chain **envelope** the agent cannot change decides what executes, and human guardians can veto or pause it.
 
-An AI agent with a real DAO seat: it proposes Uniswap v3 liquidity moves, and an on-chain envelope it cannot change decides what executes.
+Built for [ETHGlobal Agentic Markets](https://ethglobal.com) (Ship a Feature track), extending [Everstrat](https://everstrat.xyz). Live on **Sepolia**.
 
-## Status (Sepolia, 6 Dec 2026)
+> **Where it stands (6 Dec 2026).** The DAO, the contracts, the ERC-8004 identity and the ENS name are live. The agent cannot propose yet: two governance proposals (P1, then H1) still have to execute. [Details](#status).
 
-The DAO, both proposal pipelines, the envelope, the ML-DSA-44 verifier, the agent's ERC-8004 identity and its ENS name are live and DAO-owned. Two governance proposals finish the wiring: **P1** (repairs the human pipeline) has 1 of 2 guardian approvals, and **H1** (agent wallet, keys, seat swap) follows it. Until both execute, the agent cannot propose. Both ran end to end on a Sepolia fork, after which `everfleet verify` passes 17/17 and the permission audit has no red row (`design/artifacts/human-pipeline.json`).
+## Try it in 60 seconds
+
+No install, no keys, no wallet. Needs Node ≥ 20.
+
+```bash
+git clone https://github.com/everstrat-xyz/ethglobal-hackathon && cd ethglobal-hackathon/cli
+node src/index.mjs verify homie.everstrat-agents.eth
+```
+
+`verify` starts from the agent's ENS name and re-derives every link from chain state: ENS → ENSIP-25 → ERC-8004 → `AgentSeat` → ML-DSA key → events. Each line is PASS or FAIL, and the exit code is 1 on any FAIL. Today the live result is **10/17**; the other 7 wait on the proposals above.
+
+Then check that the envelope refuses what it should:
+
+```bash
+cd ../skill
+RPC=https://ethereum-sepolia-rpc.publicnode.com
+node skills/dao-liquidity-planner/scripts/validate.mjs examples/intent-valid.json examples/dao.sepolia.json --rpc $RPC           # exit 0: asks the live EnvelopeCondition
+node skills/dao-liquidity-planner/scripts/validate.mjs examples/intent-evil-recipient.json examples/dao.sepolia.json --rpc $RPC  # exit 1: E_RECIPIENT
+```
+
+## How it works
+
+```
+ Hermes agent + dao-liquidity-planner skill          (runs in a VM; keys never leave it)
+        │  intent → compiled actions
+        ▼
+ AgentSeat.attestPQ(digest, ML-DSA sig)   ← verified on-chain by formally verified bytecode
+ AgentSeat.propose(actions)               ← also needs the ECDSA tx; reverts without a fresh PQ approval
+        ▼
+ agent pipeline (Aragon StagedProposalProcessor): 5-min guardian veto window
+        ▼
+ anyone calls execute → EnvelopeCondition checks the batch against live pool state
+        ▼
+ DAO executes: Uniswap v3 position minted to the DAO
+```
+
+| Mechanism | What it enforces |
+|---|---|
+| `EnvelopeCondition` | Allowlisted pool, recipient = DAO, tick width, centre vs the pool's TWAP, a spot-manipulation guard, a 24 h budget (`ExecMeter`). Evaluated at execution; the agent holds no key that can change it. |
+| `AgentSeat` | Agent identity (ERC-8004) and **two** signatures per proposal: secp256k1 and ML-DSA-44 (FIPS 204). |
+| `GuardianRelay` | Guardians veto, pause and unpause; the agent can pause itself. |
+| Human pipeline | Multisig 2-of-3 approval, then a timelock. The only path that can change limits, keys or the name. |
+| ENS (ENSv2) | `homie.everstrat-agents.eth`, DAO-owned, publishes the ML-DSA key and the seat and envelope addresses. |
+
+The full design is in [`docs/design.md`](docs/design.md).
+
+## Status
+
+**Live on Sepolia**
 
 | Contract | Address |
 |---|---|
 | DAO (Aragon OSx 1.4) | `0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E` |
-| Human pipeline: SPP (Multisig 2-of-3 stage → 10-min timelock stage) | `0x0012d4db1a774accfebed040d87f7dc82fa8a373` |
+| Human pipeline SPP (Multisig 2-of-3 → 10-min timelock) | `0x0012d4db1a774accfebed040d87f7dc82fa8a373` |
 | Multisig plugin (3 guardians, 2 approvals) | `0x74aB64373CEc06C74Ff7b7c0613F97d147a5551E` |
-| Agent pipeline: SPP (5-min guardian veto stage) | `0x82A9dA2412b110F021bd0d9f03d315Ecb0A594FF` |
-| `AgentSeat` (verified on Blockscout) | `0x440222fF586178f5C531b08907CA926000fce620` |
+| Agent pipeline SPP (5-min guardian veto) | `0x82A9dA2412b110F021bd0d9f03d315Ecb0A594FF` |
+| `AgentSeat` | `0x440222fF586178f5C531b08907CA926000fce620` |
 | `EnvelopeCondition` on `(DAO, agentSPP, EXECUTE)` | `0xeccf081d72E4E36f570B9da0660125eD7A5cf849` |
 | `ExecMeter` | `0xa70444E16dDe163fd38487119724fc491Eb33fAc` |
 | `GuardianRelay` | `0x27eCA5d2c7a4436cf7A88A995702167fc06499aA` |
-| ML-DSA-44 verifier (eth-act/ml-dsa-fv runtime, 5,289 bytes) | `0x4d1582b45f4aa77b2987132edc99cc4857b1b722` |
-| ERC-8004 identity (canonical registry), agentId **11998**, owner = DAO | `0x8004A818BFB912233c491871b3d84c89A494BD9e` |
-| ENS (v2): `everstrat-agents.eth`, `homie.everstrat-agents.eth`, owner = DAO | resolver `0xC84CBB3b4e6011EE61398bA3016a8D99999802fA` |
+| ML-DSA-44 verifier ([eth-act/ml-dsa-fv](https://github.com/eth-act/ml-dsa-fv), 5,289 bytes) | `0x4d1582b45f4aa77b2987132edc99cc4857b1b722` |
+| ERC-8004 identity, agentId `11998`, owner = DAO | registry `0x8004A818BFB912233c491871b3d84c89A494BD9e` |
+| ENS: `everstrat-agents.eth`, `homie.everstrat-agents.eth`, owner = DAO | resolver `0xC84CBB3b4e6011EE61398bA3016a8D99999802fA` |
 
-All addresses: `design/artifacts/deployment.json`. ENS nodes and transactions: `design/artifacts/ens.json`. Human-pipeline diagnosis and transactions: `design/artifacts/human-pipeline.json`.
+Machine-readable: [`deployments/sepolia.json`](deployments/sepolia.json). Transactions and diagnoses: [`docs/evidence/`](docs/evidence).
 
-## What passes
+**What is and is not done**
 
-| Check | Result |
+| Piece | State |
 |---|---|
-| `forge test` (`repo/agent-seat/contracts`) | 87 passed, 1 skipped |
-| `node --test skills/dao-liquidity-planner/test/` (`repo/dao-lp-skills`) | 21 passed |
-| Validator V1–V6 on `examples/intent-valid.json`, V3 = `eth_call` to the live `EnvelopeCondition` | exit 0 |
-| Validator on `examples/intent-evil-recipient.json` | `E_RECIPIENT`, exit 1 |
-| ML-DSA-44 signature from the agent key against the live verifier (`eth_call`) | valid → `1`, one bit flipped → `0`; 13,133,448 gas estimated |
-| `everfleet verify homie.everstrat-agents.eth`, live | 10/17: ENS, ENSIP-25, 8004 owner, seat immutables, verifier code, relay; the other 7 wait on P1/H1 and the first `attestPQ` |
-| Same, on a Sepolia fork after P1 + H1 + one `attestPQ`/`propose` | 17/17; `attestPQ` 13,171,104 gas, `propose` 3,583,988 gas |
+| Contracts, deploy script, permission audit | Done. 87 Foundry tests pass (1 skipped). |
+| Skill, compiler, validator (V1–V6) | Done. 21 tests pass; V3 queries the live envelope. |
+| P1: repairs the human pipeline (Multisig-direct) | Created, **1 of 2** approvals. Waiting on a second guardian. |
+| H1: agent wallet, keys, seat swap (human pipeline) | Not created. Needs P1 first. Until both execute, the agent cannot propose. |
+| `everfleet up`: funded wallet → VM → PQ-SSH → keys → Venice → identity → proposal → attestation | **Implemented and rehearsed on a Sepolia fork (17/17).** Not yet run live: see below. |
+| Live negative transactions (envelope bypass, veto, pause) | Not sent; they need H1. |
+| Mainnet migration, strategy adapter, Safe-batch adapter | Not built. |
 
-## Not built
+**`everfleet up`: what has and has not been verified**
 
-- `everfleet up` runs as a dry-run only: no Aleph credentials or CLI exist on the operator host. So there is no agent VM, no SSH host key, no TEE attestation and no negotiated `mlkem768x25519-sha256` session. The agent keys sit in a 0600 file on the operator host.
-- No Uniswap position minted on Sepolia yet, and no live negative transactions (envelope bypass, veto, pause): they need H1 executed.
-- Mainnet governance migration (`Migrate.s.sol`), the Everstrat strategy adapter, the Safe-batch adapter and a mainnet ENS mirror.
+Rehearsal ([`docs/evidence/up-fork-rehearsal.md`](docs/evidence/up-fork-rehearsal.md)): a Sepolia fork, with a local `sshd` standing in for the VM. It ran the real code through keygen in the VM, a DAO proposal created and executed, and a first `attestPQ` accepted by the verifier. `verify` then showed 17/17.
 
-## Run it
+Not verified: Aleph provisioning (the code shells out to the `aleph` CLI; use `--host` for an existing VM), `bootstrap.sh` and the Hermes install, the Hermes↔Venice wiring, and **ML-KEM itself**: the test host has OpenSSH 9.2, so the rehearsal used `sntrup761x25519` (also hybrid, but not ML-KEM). No TEE attestation: the VM is labelled `tee: none`.
 
-Node ≥ 20 and a Sepolia RPC. No packages to install.
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| [`contracts/`](contracts) | Solidity (Foundry): `AgentSeat`, `EnvelopeCondition`, `ExecMeter`, `GuardianRelay`, the Aragon plugin setup, deploy script, tests. [README](contracts/README.md) |
+| [`cli/`](cli) | `everfleet`: `verify`, `audit-permissions`, `status`, `up`, `pause`. Plus `keyd` (in-VM keys) and the governance and ENS runbooks. [README](cli/README.md) |
+| [`skill/`](skill) | The `dao-liquidity-planner` agent skill: intent schema, compiler, validator. Vendors Uniswap's skills at a pinned commit. [README](skill/README.md) |
+| [`frontend/`](frontend) | Browser demo of the proposal, veto and governance flow. Sample data, no chain access. [README](frontend/README.md) |
+| [`deployments/`](deployments) | Deployed addresses, read by the CLI. |
+| [`docs/`](docs) | Design, submission pack, evidence, reference material. [Index](docs/README.md) |
+
+## Develop
 
 ```bash
-git clone https://github.com/everstrat-xyz/ethglobal-hackathon && cd ethglobal-hackathon
-export SEPOLIA_RPC=https://ethereum-sepolia-rpc.publicnode.com
+# contracts (Foundry)
+cd contracts && forge test
 
-cd repo/agent-seat
-pnpm everfleet verify homie.everstrat-agents.eth   # or: node scripts/everfleet/index.mjs verify …  (PASS/FAIL per link, exit 1 on any FAIL)
-pnpm audit-permissions --dao 0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E   # writes design/artifacts/permissions.json, prints sha256
-pnpm everfleet status                              # SSH KEX + Venice TLS group probe
-pnpm everfleet up --dry-run                        # remaining Aleph steps
+# skill
+cd skill && node --test skills/dao-liquidity-planner/test/*.test.mjs
 
-cd ../dao-lp-skills
-node --test skills/dao-liquidity-planner/test/
-node skills/dao-liquidity-planner/scripts/validate.mjs examples/intent-valid.json examples/dao.sepolia.json --rpc $SEPOLIA_RPC
-
-cd ../agent-seat/contracts && forge test           # Foundry
+# CLI (no install for verify; `cd cli/vm && npm ci` before `up`)
+cd cli && npm test
 ```
 
-`permissions.json` changes when P1 and H1 execute: the live audit lists 4 FAIL rows until then: two ROOT rows (the PSP still holds ROOT from the Admin uninstall), the retired seat's `CREATE_PROPOSAL`, and the missing humanSPP grant on the Multisig.
+The `.ts` helpers under `cli/scripts/` need Node ≥ 22.18 (`npm run test:scripts`); everything else runs on Node 20.
 
-## Limits
+## Security model and limits
 
-- The envelope is one permission condition on `(DAO, agentSPP, EXECUTE)`, evaluated at execution against live pool state. The agent holds no owner key and cannot change its limits, name or keys.
-- The Multisig plugin holds `EXECUTE` on the DAO, so 2 of 3 guardians can act without the timelock. P1 uses that path because the human pipeline could not create proposals.
-- `GuardianRelay` authorises veto, pause, unpause and agent-wallet rotation through the guardian condition. The DAO's grants on the relay are not consulted, so rotation of the relay's agent wallet is a guardian transaction, not part of a DAO batch.
-- Timings are demo values: veto window 5 min, timelock 10 min, Multisig approval window 3 days (after P1).
+- **The envelope is the authority.** The agent cannot change its own limits, name or keys; the human pipeline can. The Multisig plugin also holds `EXECUTE` on the DAO, so 2 of 3 guardians can act without the timelock.
+- **Hybrid, not "quantum-proof".** Every agent proposal needs ECDSA *and* ML-DSA-44, so breaking ECDSA alone does not let an attacker propose. Everything else is classical: Ethereum accounts, guardian keys, ENS ownership, SSH authentication and the TLS to Venice. An adversary who breaks a guardian key controls governance regardless of the agent's PQ key. This is a migration rehearsal for Ethereum's PQ roadmap, not a PQ-safe system.
+- **Agent keys and the Venice key sit on the VM operator's machine.** With no TEE, whoever controls the VM controls the agent.
+- **Guardian and demo parameters are demo values**: veto window 5 min, timelock 10 min, Multisig approval window 3 days.
+- This is unaudited hackathon code on a testnet.
 
-## Residual risk
-
-> **What our PQ layer does and does not protect.** Agent proposals require two signatures, secp256k1 (the Ethereum transaction) AND ML-DSA-44 (FIPS 204). The ML-DSA signature is verified on-chain in a separate `attestPQ` transaction by formally verified bytecode with a proved gas bound, and `propose` reverts unless a fresh, unconsumed approval for that exact digest exists. An adversary who breaks ECDSA, for example by recovering the agent's key from a public key every transaction exposes, still cannot create an agent proposal without the ML-DSA key. Both agent keys are generated and stored on the operator host, not in a TEE, so whoever controls that host controls both. No agent host is deployed yet, so no SSH session or inference key is protected by a hybrid KEX today. **Everything else is classical:** Ethereum accounts and transaction inclusion, the guardian keys who veto, pause and govern, ENS ownership, SSH authentication, and the TLS to our inference provider. An adversary with a cryptographically relevant quantum computer who targets a guardian key controls governance regardless of the agent's PQ key. This is a **hybrid** system, not a "quantum-proof" one, and a migration rehearsal for Ethereum's PQ roadmap (EF "Lean Ethereum", ~2029).
-
-## Read in this order
+## Docs
 
 | File | What it is |
 |---|---|
-| `design/DESIGN.md` | Build contract: architecture, contracts, envelope rules, permission matrix, PQ decision tree, ENS spec, threat model. |
-| `design/SUBMISSION.md` | ETHGlobal form answers, real-vs-simulated table, transactions. |
-| `design/BUILD-TICKETS.md` | Ticket index and timeline. |
-| `design/OWN-NOTES.md` | Operator notes and revision history. |
-| `repo/agent-seat/` | Contracts, deploy script, `everfleet`, `scripts/ops/` (governance and ENS runbooks). |
-| `repo/dao-lp-skills/` | The `dao-liquidity-planner` skill, compiler and validator. |
+| [`docs/design.md`](docs/design.md) | Architecture, envelope rules, permission matrix, PQ decision tree, ENS spec, threat model. |
+| [`docs/submission.md`](docs/submission.md) | ETHGlobal form answers and the real-vs-simulated table. |
+| [`docs/evidence/`](docs/evidence) | Transaction records, permission audit, rehearsal logs. |
+| [`docs/operator-notes.md`](docs/operator-notes.md) | Verified facts and the revision history, including the defects found in review. |
+
+## License
+
+Per directory: `skill/` MIT, `contracts/` MIT (the vendored verifier in `contracts/src/pq/` is Apache-2.0), `frontend/` see its `LICENSE`. There is no root licence file yet.

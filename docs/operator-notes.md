@@ -1,6 +1,6 @@
 # Operator notes (internal)
 
-The architecture sketch predates `DESIGN.md`; where they differ, `DESIGN.md` holds.
+The architecture sketch predates `design.md`; where they differ, `design.md` holds.
 
 ## Verified facts (2026-12-05)
 - Event: ETHGlobal *Agentic Markets*, async, hacking 3–10 Dec, **submission due 6 Dec**, judging to 10 Dec. Tracks: From Scratch / Extend Open Source / Ship a Feature. Max 3 sponsor SDKs, teams 1–5. Prizes: Uniswap Foundation $5,000, ENS $5,000, Hedera, Tachi, ParticleCS.
@@ -46,9 +46,9 @@ The target is an Aragon-native DAO.
 
 Suite at 17/17 green after `EnvelopeCondition` + `ExecMeter`.
 
-### 2026-12-05: DESIGN r2 corrections to `DESIGN-claude-r1.md`
+### 2026-12-05: DESIGN r2 corrections to `archive/design-r1.md`
 
-| # | r1 | Correction | DESIGN.md |
+| # | r1 | Correction | design.md |
 |---|---|---|---|
 | W1 | `spp.createProposal(metadata, actions, 0, 0, new bytes[][](0))` with `[VERIFY] empty params ok` | Signature is `createProposal(bytes _metadata, Action[] _actions, uint128 _allowFailureMap, uint64 _startDate, bytes[][] _proposalParams)` (`spp.sol:366`, `docs:24584`, selector `0x35ade049`). Empty `bytes[][]` falls back to empty params (`spp.sol:429`). A second overload `(bytes, Action[], uint64, uint64, bytes)` (`docs:24615`) makes untyped literals an overload-resolution hazard. | §2.4: own minimal interface declaring only the 5-arg `bytes[][]` overload, explicit casts, selector asserted in a test |
 | W2 | ENS tree under `everstrat.eth` on Sepolia | The name may not be held on Sepolia. The r2 brief's default also fails: the OSx `ENSSubdomainRegistrar` keeps ownership of every subnode and only sets the addr record (`docs:5144`, `docs:16692`, `registerSubnode` at `docs:16798`), so the DAO cannot mint `homie.<x>.dao.eth` or write text records. | §4.1: fresh Sepolia `.eth` name registered at G3 and transferred to the DAO; `<label>.dao.eth` from `DAOFactory` is a read-only pointer to the DAO address |
@@ -60,11 +60,11 @@ Suite at 17/17 green after `EnvelopeCondition` + `ExecMeter`.
 | W8 | "Tightening applies to in-flight proposals immediately" | SPP snapshots stages and target config per proposal at creation (`docs:3611`); only the DAO-side `EXECUTE` condition is live | §2.3: live vs frozen levers |
 | W9 | Stage config lacked `maxAdvance` | `Stage` has `maxAdvance` (expiry), validated `voteDuration < maxAdvance` (`docs:3550-3562`) | §2.5 parameter table |
 | W10 | PAUSE granted to `agentWallet` once | `agentWallet` rotates; a stale grant leaves a retired key with the brake and the new key without it | §3.6 rotation batch calls `GuardianRelay.setAgentWallet` |
-| W11 | Gas and cost as figures (`~1.6M`, `0.0017 ETH`) | Estimates, not measurements | Labelled *est.*; measured values go in `SUBMISSION.md`, `TBD` until a tx exists |
+| W11 | Gas and cost as figures (`~1.6M`, `0.0017 ETH`) | Estimates, not measurements | Labelled *est.*; measured values go in `submission.md`, `TBD` until a tx exists |
 | W12 | Skill repo as a full fork of `Uniswap/uniswap-ai` | 400-file diff, bun CI and evals | §5.1: lean new repo, vendored skills with attribution, `upstream` remote |
 | W13 | ERC-8004 and OSx addresses implied/hard-coded | Must come from config | §2.8: generated `config/sepolia.json` from `@aragon/osx-commons-configs@1.4.6`; zero addresses in `src/` |
 
-Also resolved since r1: ENSIP-25 format, SPP empty params, OSx on Sepolia, Uniswap Sepolia addresses (see Verified facts), -44 vs -65 (`DESIGN.md` §3.4), 8004 default (§4.4), ENS name (§4.1).
+Also resolved since r1: ENSIP-25 format, SPP empty params, OSx on Sepolia, Uniswap Sepolia addresses (see Verified facts), -44 vs -65 (`design.md` §3.4), 8004 default (§4.4), ENS name (§4.1).
 
 ## Revision 2026-12-05 (second pass): code defects found while editing
 
@@ -82,7 +82,7 @@ Context string corrected to `""` in §3.3 — the vendored verifier enforces an 
 
 ## Revision 2026-12-06: Sepolia wiring, three deploy defects
 
-Found while submitting the human-pipeline batch; diagnosis and tx hashes in `artifacts/human-pipeline.json`.
+Found while submitting the human-pipeline batch; diagnosis and tx hashes in `evidence/human-pipeline.json`.
 
 1. `humanSPP.createProposal` reverted `SubProposalCreationFailed(multisig, DaoUnauthorized(dao, multisig, humanSPP, CREATE_PROPOSAL))`. Multisig's `CREATE_PROPOSAL` admits listed members only and the SPP is not one. The deploy batch now grants it.
 2. Human stage 0 had `voteDuration = 0`, which is also the Multisig sub-proposal's `endDate - startDate`: the vote closed in its creation block. Now 3 days.

@@ -1,4 +1,4 @@
-# dao-lp-skills
+# dao-liquidity-skill
 
 Uniswap's liquidity-planning skill, rewired so an AI agent hands a DAO a **proposal** instead of a
 deep link — and extended to the protocol's own `StrategyManager`, so adding or removing a strategy
@@ -9,7 +9,7 @@ Built for the AgentSeat seat: the agent fills a strict intent, the intent compil
 `EnvelopeCondition` decides at execution whether it may run. The human sees a diff of numbers read
 from chain, never a calldata blob.
 
-## Why a fork and not an upstream PR
+## Why not just use the upstream skill
 
 Upstream's Step 8 produces `app.uniswap.org/positions/create?…`. That is correct for a person with a
 wallet and wrong for an agent: the link is not signed, not bounded, and cannot be vetoed. Steps 1–7

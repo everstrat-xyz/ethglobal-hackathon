@@ -1,9 +1,11 @@
 # DESIGN: Everstrat agentic DAO member ("AgentSeat") — build contract
 
+> **Read the [root README](../README.md) for what exists today.** This is the contract the build was written against, so some paths and names below (`packages/`, `artifacts/`, `*.ts` CLI files) are the plan, not the layout: the repo is now `contracts/`, `cli/`, `skill/`, `frontend/`, `docs/evidence/`.
+
 > r2, 2026-12-05. Submissions close 2026-12-06.
-> Companion files: `SUBMISSION.md` (form pack), `BUILD-TICKETS.md` (ordered work).
+> Companion files: `submission.md` (form pack), `build-plan.md` (ordered work).
 > Markers: **[SHIP]** real on Sepolia · **[STUB]** interface + labelled placeholder · **[CUT]** not in this build · **[GATE Gn]** decided by an H0 gate; every branch is specified below.
-> Source refs: `docs:N` = `design/aragon-docs-full.md` line N. `spp.sol:N` = StagedProposalProcessor source line (verified by operator). `8004:N` = `design/eip-8004.md` line N.
+> Source refs: `docs:N` = `reference/aragon-osx-docs.md` line N. `spp.sol:N` = StagedProposalProcessor source line (verified by operator). `8004:N` = `reference/erc-8004.md` line N.
 
 ---
 
@@ -44,8 +46,8 @@ ML-DSA-44 is the only parameter set that fits L1. The verifier is `eth-act/ml-ds
 
 | # | Gate / risk | Pass check | Deadline | Fallback (labelled in UI + README) |
 |---|---|---|---|---|
-| **G1** | PQ verifier interop | §3.4 tree; `artifacts/pq-branch.json` written | **H+5** | **PASSED locally 05.12 → branch (a):** `eth-act/ml-dsa-fv` bytecode placed via `vm.etch`, **46/46 fixtures** (14 valid → `1`, 32 negatives incl. 20 bit-flips/truncations/hint cases → `0`), **13.06M gas measured**, under the 16.78M cap. Test `contracts/test/MlDsa44VerifierProbe.t.sol`. Remaining: deploy to Sepolia, wire `attestPQ`. |
-| **G2** | Aleph confidential VM + PQ SSH | `ssh -o KexAlgorithms=<negotiated>` into the VM succeeds; `artifacts/tee-kind.json` ∈ {`aleph:sev-snp`, `aleph:sev`, `none`} | **H+8** | SEV without SNP → "image measured, key binding unattested". No confidential VM → regular Aleph VM, `tee: none`. No Aleph at all → any VPS, `tee: none`, Aleph listed as not shipped. **Probed 05.12:** this host runs OpenSSH 9.2, which lacks `mlkem768x25519-sha256` and has `sntrup761x25519-sha512`. Preflight accepts either (mlkem preferred) and prints the negotiated name; abort only if neither. OpenSSL 3.0.22 here has no `X25519MLKEM768`, so the Venice TLS probe runs from the VM (3.5+), not the laptop. Aleph tooling: apt package and prebuilt binary both fail on glibc 2.36 (`libc6 >= 2.39`); `everfleet` uses the documented REST API. |
+| **G1** | PQ verifier interop | §3.4 tree; `evidence/pq-branch.json` written | **H+5** | **PASSED locally 05.12 → branch (a):** `eth-act/ml-dsa-fv` bytecode placed via `vm.etch`, **46/46 fixtures** (14 valid → `1`, 32 negatives incl. 20 bit-flips/truncations/hint cases → `0`), **13.06M gas measured**, under the 16.78M cap. Test `contracts/test/MlDsa44VerifierProbe.t.sol`. Remaining: deploy to Sepolia, wire `attestPQ`. |
+| **G2** | Aleph confidential VM + PQ SSH | `ssh -o KexAlgorithms=<negotiated>` into the VM succeeds; `evidence/tee-kind.json` ∈ {`aleph:sev-snp`, `aleph:sev`, `none`} | **H+8** | SEV without SNP → "image measured, key binding unattested". No confidential VM → regular Aleph VM, `tee: none`. No Aleph at all → any VPS, `tee: none`, Aleph listed as not shipped. **Probed 05.12:** this host runs OpenSSH 9.2, which lacks `mlkem768x25519-sha256` and has `sntrup761x25519-sha512`. Preflight accepts either (mlkem preferred) and prints the negotiated name; abort only if neither. OpenSSL 3.0.22 here has no `X25519MLKEM768`, so the Venice TLS probe runs from the VM (3.5+), not the laptop. Aleph tooling: apt package and prebuilt binary both fail on glibc 2.36 (`libc6 >= 2.39`); `everfleet` uses the documented REST API. |
 | **G3** | Sepolia chain facts | `config/sepolia.json` generated from `osx-commons-configs`; chosen pool passes `observe([600,0])`; ENS parent registered and owned by deployer; 8004 registry address recorded with `canonical: true/false` | **H+2** | **Facts established 05.12** (ENS registration and 8004 registry still to do): WETH/USDC 0.05% `0x3289…eff1` (cardinality 900) and 0.3% `0x6ce0…9b50` (128) both answer `observe` → TWAP ready, no warm-up. All three ENS labels available on ENSv2; register `everstrat-agents.eth` via ETHRegistrar `0xf633…a3d3`. 8004: canonical Sepolia deployment if found, else self-deploy labelled. |
 | R4 | SPP/PSP wiring wrong | `audit-permissions.ts` all rows green (§2.6) | **H+10** | None; must pass. |
 | R5 | Venice TLS has no hybrid group | probe result | n/a | Reported in `status`; no PQ claim for inference traffic. |
@@ -362,7 +364,7 @@ Rows 3–4: SPP install grants EXECUTE on the DAO to agentSPP **unconditionally*
 | `Multisig` plugin | members = the 3 demo guardians, threshold 2; `CREATE_PROPOSAL` open within the member gate; `MANAGE_MEMBERSHIP` → DAO; `UPDATE_SETTINGS` → DAO |
 | `ExecuteSelectorCondition` allowlist | exactly the §2.5 pairs |
 
-Output: `artifacts/permissions.json` + its sha256 in README.
+Output: `evidence/permissions.json` + its sha256 in README.
 
 ### 2.7 Bootstrapping the Sepolia DAO
 
@@ -370,7 +372,7 @@ Output: `artifacts/permissions.json` + its sha256 in README.
 2. Off-DAO: `PSP.prepareInstallation` ×4 (humanSPP with its full 2-stage config; agentSPP with **zero stages**; `AgentSeatSetup` referencing agentSPP; `MultisigSetup.prepareInstallation` for the guardian plugin) + `MultisigSetup`-prepared membership list of the three demo guardians at threshold 2.
 3. Admin proposal A, one batch: `grant(DAO, PSP, ROOT)` → `applyInstallation(humanSPP)` → `applyInstallation(multisig)` → `applyInstallation(agentSPP)` → `applyInstallation(AgentSeatSetup)` → `agentSPP.updateStages([{bodies:[relay…], …}])` → `humanSPP.updateStages([{bodies:[multisig…], …}])` → `revoke(humanSPP, ANY_ADDR, CREATE_PROPOSAL)` + `grantWithCondition(humanSPP, ANY_ADDR, CREATE_PROPOSAL, MultisigMemberCondition(multisig))` → `grantWithCondition(relay, ANY_ADDR, {VETO,Pause}, MultisigMemberCondition)` (rows 9–10) → `grant(multisig, DAO, MANAGE_MEMBERSHIP)` → `revoke(DAO, PSP, ROOT)`. The relay and condition addresses only exist after step 2's `AgentSeatSetup` prepare, which is why agentSPP starts with zero stages; both `updateStages` calls in the same batch are **mandatory**.
 4. Admin proposal B: PSP uninstall Admin (its dangling `EXECUTE_PROPOSAL` grant is inert, `docs:1979`; audit records it).
-5. `audit-permissions.ts` → `artifacts/permissions.json`. Any red row blocks the demo.
+5. `audit-permissions.ts` → `evidence/permissions.json`. Any red row blocks the demo.
 
 ### 2.8 Configuration (no addresses in source)
 
@@ -379,7 +381,7 @@ Output: `artifacts/permissions.json` + its sha256 in README.
 | `@aragon/osx-commons-configs@1.4.6` `dist/deployments/json/sepolia.json` (= `just switch sepolia`) | `DAOFactory` (`0xB815791c233807D39b7430127975244B36C19C8e`), PSP, SPP repo/setup, Multisig repo, Admin repo, ConditionFactory, DAO registrar | `scripts/gen-config.ts` → `config/sepolia.json` |
 | `config/uniswap.sepolia.json` (data file) | factory `0x0227628f3F023bb0B980b67D528571c95c6DaC1c`, NPM `0x1238536071E1c677A632429e3655c799b22cDA52`, UniversalRouter `0x3A9D48AB9751398BbFa63ad67599Bb04e4BdF98b`, WETH `0xfff9976782d46cc05630d1f6ebab18b2324d6b14` | same generator |
 | G3 outputs | pool, stable token, 8004 registry + `canonical` flag, ENS parent + resolver | same generator |
-| G1 output | `pqMode`, verifier (Sepolia or Base Sepolia) | `artifacts/pq-branch.json` → deploy script |
+| G1 output | `pqMode`, verifier (Sepolia or Base Sepolia) | `evidence/pq-branch.json` → deploy script |
 
 Foundry scripts read `config/sepolia.json` via `vm.readFile`; TS reads it via import. CI greps `src/` for `0x[0-9a-fA-F]{40}` and fails on a hit.
 
@@ -492,11 +494,11 @@ H0 ── vendor `eth-act/ml-dsa-fv` reference.hex (Apache-2.0, Lean-proved, EIP
 | `contracts/test/AgentSeatRealPq.t.sol` + `scripts/pq-fixture.ts` | a | noble signatures through `attestPQ` → `propose` on the real bytecode; bit-flip and non-empty ctx attest false; replay of a consumed approval reverts |
 | `packages/keyd/scripts/gen-vectors.ts` | a, b | writes `contracts/test/pq/vectors/{44,65}.json` from `@noble/post-quantum` |
 | `packages/pq-attest/src/base-sepolia.ts` | b | `eth_call` to the Base verifier with explicit gas, returns `{chainId, verifier, block, ok}` |
-| `scripts/g1-probe.sh` | a, b | runs both probes, writes `artifacts/pq-branch.json` `{branch, alg, verifier, chainId, evidence[]}` |
+| `scripts/g1-probe.sh` | a, b | runs both probes, writes `evidence/pq-branch.json` `{branch, alg, verifier, chainId, evidence[]}` |
 | `packages/everfleet/src/verify/pq.ts` | all | pulls sig + pk from Sepolia calldata, verifies with noble; in (b) also re-runs the Base `eth_call` |
-| `AgentSeatSetup` install param `pqMode` | all | read from `artifacts/pq-branch.json` by `DeployDao.s.sol` |
+| `AgentSeatSetup` install param `pqMode` | all | read from `evidence/pq-branch.json` by `DeployDao.s.sol` |
 
-Every UI surface (`everfleet status`, README, `SUBMISSION.md`, ENS `agent.pq.mode`) prints the branch label verbatim.
+Every UI surface (`everfleet status`, README, `submission.md`, ENS `agent.pq.mode`) prints the branch label verbatim.
 
 ### 3.5 SSH / KEM side
 
@@ -667,7 +669,7 @@ dao-lp-skills/
 agent-seat/
 ├─ contracts/{src,test,script}/       # AgentSeat, EnvelopeCondition, ExecMeter, GuardianRelay, Setup, pq/
 ├─ packages/{everfleet,keyd,pq-attest}/
-├─ config/  scripts/  artifacts/
+├─ config/  scripts/  evidence/
 └─ README.md
 ```
 
@@ -769,13 +771,13 @@ All diff numbers come from chain reads or the simulation.
 
 | Item | Command | Artifact |
 |---|---|---|
-| Gates | `scripts/g1-probe.sh`, `everfleet up --dry-run`, `scripts/g3-chain.ts` | `artifacts/{pq-branch,tee-kind,g3}.json` |
+| Gates | `scripts/g1-probe.sh`, `everfleet up --dry-run`, `scripts/g3-chain.ts` | `evidence/{pq-branch,tee-kind,g3}.json` |
 | DAO + plugins | `forge script script/DeployDao.s.sol --rpc-url $SEPOLIA --broadcast --verify` | verified contracts |
-| Permission audit | `pnpm audit-permissions --dao $DAO > artifacts/permissions.json` | JSON + sha256 |
+| Permission audit | `pnpm audit-permissions --dao $DAO > evidence/permissions.json` | JSON + sha256 |
 | Pool warm-up | not needed — 0.05% pool cardinality is 900 and `observe` answers (G3, 05.12) | — |
 | Treasury | DAO funded with test WETH + stable | deposit txs |
 | Agent up | `everfleet up homie --parent $PARENT --venice-key-file ./venice.key --arm` | Aleph instance id, attestation on IPFS, ENS records, agentId, executed humanSPP proposal |
-| Migration rehearsal | `forge script script/Migrate.s.sol --fork-url $MAINNET` | `artifacts/migrate-fork.log` (not broadcast) |
+| Migration rehearsal | `forge script script/Migrate.s.sol --fork-url $MAINNET` | `evidence/migrate-fork.log` (not broadcast) |
 
 ### 7.2 Live (≈5 min)
 
@@ -815,7 +817,7 @@ everfleet up <name> --parent $PARENT --venice-key-file F [--arm] [--tee snp|sev|
 
 ## 8. Judge narrative
 
-`SUBMISSION.md`, "Narrative (3 sentences)".
+`submission.md`, "Narrative (3 sentences)".
 
 ---
 
@@ -828,14 +830,14 @@ everfleet up <name> --parent $PARENT --venice-key-file F [--arm] [--tee snp|sev|
 | Q3 | Demo timings W = 5 min, timelock = 10 min? | **Yes.** Mainnet values documented beside them. |
 | Q4 | Mainnet ENS mirror? | Only if done by H+20; 4 records (ENSIP-25, `agent.dao`, `agent.pq.pkhash`, `url`). |
 | Q5 | Envelope numbers and gas float? | §2.5 demo column; 0.05 ETH gas float. |
-| Q6 | Team list for the submission form? | Operator fills; `SUBMISSION.md` leaves it `TBD`. |
+| Q6 | Team list for the submission form? | Operator fills; `submission.md` leaves it `TBD`. |
 
 ---
 
 ## Appendix: H0 gate checklist
 
-1. **G1** — verifier candidates, licence, SHAKE vs keccak variant, ctx support, noble vectors; Base Sepolia `eth_call` with ≥170M gas cap. → `artifacts/pq-branch.json`.
-2. **G2** — Aleph confidential flags, SNP vs SEV, boot time; SSH preflight accepts `mlkem768x25519` **or** `sntrup761x25519` (host has 9.2, no mlkem). → `artifacts/tee-kind.json`.
-3. **G3** — done 05.12 except 8004 and the upstream pin: pools `0x3289…eff1` / `0x6ce0…9b50` both answer `observe`, ENSv2 `isAvailable` true for all labels, DAOFactory matches `0xB815…8e`. Remaining: ERC-8004 Sepolia canonical address or self-deploy (labelled), `uniswap-ai` commit to pin. → `config/sepolia.json`, `artifacts/g2-g3.json`.
+1. **G1** — verifier candidates, licence, SHAKE vs keccak variant, ctx support, noble vectors; Base Sepolia `eth_call` with ≥170M gas cap. → `evidence/pq-branch.json`.
+2. **G2** — Aleph confidential flags, SNP vs SEV, boot time; SSH preflight accepts `mlkem768x25519` **or** `sntrup761x25519` (host has 9.2, no mlkem). → `evidence/tee-kind.json`.
+3. **G3** — done 05.12 except 8004 and the upstream pin: pools `0x3289…eff1` / `0x6ce0…9b50` both answer `observe`, ENSv2 `isAvailable` true for all labels, DAOFactory matches `0xB815…8e`. Remaining: ERC-8004 Sepolia canonical address or self-deploy (labelled), `uniswap-ai` commit to pin. → `config/sepolia.json`, `evidence/g2-g3.json`.
 
-Ordered tickets: `BUILD-TICKETS.md`.
+Ordered tickets: `build-plan.md`.

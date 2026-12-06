@@ -1,10 +1,10 @@
-# BUILD TICKETS — 24h plan (contract: `DESIGN.md`)
+# Build plan: 24h tickets (contract: `design.md`)
 
 The tickets live as GitHub issues; this file is the index, the freeze rule and the timeline.
 
 - Owners: **A** = contracts/chain · **B** = skill/CLI/infra · **C** = docs/evidence (shared; whoever is unblocked).
 - A ticket is done when its acceptance check passes **and** its artifact is committed. "Dep" = hard dependency; nothing starts before its deps are done.
-- The repos are `everstrat-xyz/agent-seat` and `everstrat-xyz/dao-lp-skills`.
+- Originally two repos (`agent-seat`, `dao-lp-skills`); now one monorepo: `contracts/`, `cli/`, `skill/`, `frontend/`.
 
 ## H0 gates — run first; each can change scope
 
@@ -18,7 +18,7 @@ The tickets live as GitHub issues; this file is the index, the freeze rule and t
 
 | # | Ticket | Issue |
 |---|---|---|
-| T01 | Evidence skeleton (`artifacts/`, tx table, README sections) | #4 |
+| T01 | Evidence skeleton (`evidence/`, tx table, README sections) | #4 |
 | T02 | `ISPPMin` + `ExecMeter` + `GuardianRelay` + `MultisigMemberCondition` + tests | #5 |
 | T03 | `EnvelopeCondition` + NPM adapter + negative suite | #6 |
 | T04 | `AgentSeat` with `pqMode`, rate limit, nonce, epoch | #7 |
@@ -41,7 +41,7 @@ The tickets live as GitHub issues; this file is the index, the freeze rule and t
 | T21 | README final | #24 |
 | T22 | Judge-run check | #25 |
 | T23 | Demo rehearsal ×2 + recording | #26 |
-| T24 | `SUBMISSION.md` fill | #27 |
+| T24 | `submission.md` fill | #27 |
 | T25 | Envelope support for strategy changes | #28 |
 
 ### ━━━━━━━━ H+16 FEATURE FREEZE ━━━━━━━━

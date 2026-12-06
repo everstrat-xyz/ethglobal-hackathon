@@ -35,34 +35,34 @@ We extended Uniswap's own AI skill, `liquidity-planner`, so a DAO can let an age
 
 | Component | Status | Evidence |
 |---|---|---|
-| Aragon DAO, human SPP (Multisig 2-of-3 → 10-min timelock), agent SPP (5-min guardian veto), `AgentSeat`, `EnvelopeCondition`, `ExecMeter`, `GuardianRelay` | **Real, Sepolia** | DAO `0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E`; `artifacts/deployment.json`; `artifacts/permissions.json` sha256 `f531ff15f231f3e538c659fdfa83ddea44175e32e161f2fc70a0d95f29b1dc85` (4 FAIL rows until P1/H1 execute) |
-| Human pipeline repair (P1) and agent identity batch (H1) | **P1 on Sepolia, 1 of 2 approvals; H1 fork-tested** | `artifacts/human-pipeline.json` |
+| Aragon DAO, human SPP (Multisig 2-of-3 → 10-min timelock), agent SPP (5-min guardian veto), `AgentSeat`, `EnvelopeCondition`, `ExecMeter`, `GuardianRelay` | **Real, Sepolia** | DAO `0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E`; `evidence/deployment.json`; `evidence/permissions.json` sha256 `f531ff15f231f3e538c659fdfa83ddea44175e32e161f2fc70a0d95f29b1dc85` (4 FAIL rows until P1/H1 execute) |
+| Human pipeline repair (P1) and agent identity batch (H1) | **P1 on Sepolia, 1 of 2 approvals; H1 fork-tested** | `evidence/human-pipeline.json` |
 | ML-DSA signature on agent proposals | **Enforced on-chain by `AgentSeat` (branch a)**: ML-DSA-44 verified by proved bytecode in `attestPQ`, consumed by `propose`. Live verifier answers 1 / 0 for valid / bit-flipped signatures; first live `attestPQ` follows H1 | verifier `0x4d1582b45f4aa77b2987132edc99cc4857b1b722`; fork: `attestPQ` 13,171,104 gas, `propose` 3,583,988 gas |
 | ERC-8004 identity | **Real, Sepolia, canonical registry** | `0x8004A818BFB912233c491871b3d84c89A494BD9e`, agentId `11998`, `ownerOf` = DAO |
-| ENS name + records | **Real, Sepolia ENSv2, DAO-owned** | `homie.everstrat-agents.eth`, `artifacts/ens.json` |
+| ENS name + records | **Real, Sepolia ENSv2, DAO-owned** | `homie.everstrat-agents.eth`, `evidence/ens.json` |
 | Envelope validator, V3 against the live condition | **Real, Sepolia (`eth_call`)** | `examples/intent-valid.json` exit 0; `intent-evil-recipient.json` `E_RECIPIENT` |
 | Venice TLS | Probed and reported; no PQ claim. The operator host's OpenSSL 3.0 cannot offer `X25519MLKEM768` | `everfleet status` output |
-| Pool on Sepolia | Real pool WETH/USDC 0.05% `0x3289680dd4d6c10bb19b899729cda5eef58aeff1`, observation cardinality 900; no warm-up needed | `artifacts/g2-g3.json` |
+| Pool on Sepolia | Real pool WETH/USDC 0.05% `0x3289680dd4d6c10bb19b899729cda5eef58aeff1`, observation cardinality 900; no warm-up needed | `evidence/g2-g3.json` |
 | Timings | Demo values (veto window 5 min, timelock 10 min) | stage config on-chain |
 
 ## Setup a judge can run
 
 ```bash
 git clone https://github.com/everstrat-xyz/ethglobal-hackathon && cd ethglobal-hackathon
-export SEPOLIA_RPC=https://ethereum-sepolia-rpc.publicnode.com    # Node >= 20, no install step
+export SEPOLIA_RPC=https://ethereum-sepolia-rpc.publicnode.com    # Node >= 20, no install step for verify
 
 # 1. verify everything from the name (read-only)
-cd repo/agent-seat
-pnpm everfleet verify homie.everstrat-agents.eth       # PASS/FAIL per link: ENS ↔ ENSIP-25 ↔ 8004 ↔ AgentSeat ↔ PQ key ↔ events
-pnpm audit-permissions --dao 0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E   # recompute the permission matrix, print sha256
+cd cli
+node src/index.mjs verify homie.everstrat-agents.eth       # PASS/FAIL per link: ENS ↔ ENSIP-25 ↔ 8004 ↔ AgentSeat ↔ PQ key ↔ events
+node src/index.mjs audit-permissions --dao 0x84c185A2a0d0AC0F98Dcfe3dc923308caD94001E   # recompute the permission matrix, print sha256
 
 # 2. the skill and validator (no keys, no writes)
-cd ../dao-lp-skills
+cd ../skill
 node skills/dao-liquidity-planner/scripts/validate.mjs examples/intent-valid.json examples/dao.sepolia.json --rpc $SEPOLIA_RPC          # PASS, exit 0
 node skills/dao-liquidity-planner/scripts/validate.mjs examples/intent-evil-recipient.json examples/dao.sepolia.json --rpc $SEPOLIA_RPC # E_RECIPIENT, exit 1
 
 # 3. contracts (Foundry)
-cd ../agent-seat/contracts && forge test
+cd ../contracts && forge test
 ```
 
 ## Transactions
@@ -76,7 +76,7 @@ cd ../agent-seat/contracts && forge test
 | 5 | `AgentSeat` deploy (points at the verifier above) | Sepolia | `0x1ccf17797b9ca25583651c4e6f6a118b68f6a7e8d85bdb417b2fe0b1314281ab` |
 | 6 | `GuardianRelay.setAgentWallet` (agent self-pause right), by a guardian | Sepolia | `0x9259d92e333805705842783ff6f1e6f1124c8736a3e7ef9f930d57a5d2630d48` |
 | 7 | P1: Multisig proposal repairing the human pipeline, created + approved 1 of 2 | Sepolia | `0x7d9c55b9c16b9b4f08231087116096761a9d63d3a56b17406a0f363d1b4e1afc` |
-| 8 | ENSv2: commit, register `everstrat-agents.eth`, mint `homie` to the DAO, records, hand-off to the DAO | Sepolia | register `0x256c1dce1e2ae0ead097ea49291dfa9878000a4df9eb32f439b651d6c29f848b`, records `0x257d01fd25cc77e3366ed4667f45cbcc1fbd66701eb657455f015e6b7767fcb8`; all 14 in `artifacts/ens.json` |
+| 8 | ENSv2: commit, register `everstrat-agents.eth`, mint `homie` to the DAO, records, hand-off to the DAO | Sepolia | register `0x256c1dce1e2ae0ead097ea49291dfa9878000a4df9eb32f439b651d6c29f848b`, records `0x257d01fd25cc77e3366ed4667f45cbcc1fbd66701eb657455f015e6b7767fcb8`; all 14 in `evidence/ens.json` |
 
 Measured gas on a Sepolia fork: `attestPQ` 13,171,104; `propose` 3,583,988.
 
