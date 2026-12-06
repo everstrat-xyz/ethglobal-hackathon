@@ -128,7 +128,7 @@ Verified: Hermes with the generated config and persona, run locally, answered th
 
 ## Run an agent
 
-`everfleet up` asks for the DAO address and the agent's `.eth` name. It checks the DAO configuration and the name's availability and price on Ethereum. It creates a dedicated identity wallet, registers the name once funded, and uses the wallet for Aleph Cloud. Enter your Venice API key when prompted or pass `--venice-key-file`.
+`everfleet up` asks for the DAO address and the agent's `.eth` name. It checks availability, creates a dedicated identity wallet, and shows the amount of Ethereum Mainnet ETH to send in one transfer. Confirm the quoted budget and enter your Venice API key. The CLI swaps ETH for USDC on Uniswap, registers ENS, buys Aleph credits, and launches the VM once Aleph sees the credits.
 
 ```bash
 npm install --global --install-links .    # once, from the Git checkout

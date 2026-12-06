@@ -107,8 +107,8 @@ export async function feeCaps(request) {
   return { maxPriorityFeePerGas, maxFeePerGas: BigInt(block.baseFeePerGas ?? "0x0") * 2n + maxPriorityFeePerGas };
 }
 
-/** Sign with a given secp256k1 key (also used by the operator side of `everfleet up`, in-process: no key on any argv). */
-export async function sendWith(ec, to, data, url, value = 0n, gasLimit) {
+/** Build and locally sign a transaction so a caller can save it before broadcasting. */
+export async function buildSignedTransaction(ec, to, data, url, value = 0n, gasLimit) {
   const from = addressOf(ec);
   const [chainId, nonce, fees] = await Promise.all([
     rpc(url, "eth_chainId", []), rpc(url, "eth_getTransactionCount", [from, "pending"]),
@@ -122,7 +122,13 @@ export async function sendWith(ec, to, data, url, value = 0n, gasLimit) {
     chainId: BigInt(chainId), nonce: BigInt(nonce), gas: gasLimit, to, data, value,
     ...fees,
   };
-  const hash = await rpc(url, "eth_sendRawTransaction", [signTx(tx, ec)]);
+  return signTx(tx, ec);
+}
+
+/** Sign with a given secp256k1 key (also used by the operator side of `everfleet up`, in-process: no key on any argv). */
+export async function sendWith(ec, to, data, url, value = 0n, gasLimit) {
+  const raw = await buildSignedTransaction(ec, to, data, url, value, gasLimit);
+  const hash = await rpc(url, "eth_sendRawTransaction", [raw]);
   for (let i = 0; i < 90; i++) {
     const rc = await rpc(url, "eth_getTransactionReceipt", [hash]);
     if (rc) return { hash, status: rc.status === "0x1" ? "success" : "reverted", gasUsed: BigInt(rc.gasUsed).toString() };

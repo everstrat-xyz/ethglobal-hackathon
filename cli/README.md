@@ -27,20 +27,20 @@ everfleet up              # enter the DAO address and the agent's .eth name
 everfleet up --dry-run    # check availability and preview the steps
 ```
 
-Run `everfleet up` in a terminal from any directory. The first run uses the `homie` profile, creates `~/.everfleet/homie/identity.key` with mode 0600, and prints the funding address. Rerun the same command after funding. Back up the key to keep the agent's ENS and Aleph accounts. The CLI continues to use existing profiles in the current directory's `.everfleet` first. Use `--state-dir` to select a directory explicitly.
+Run `everfleet up` in a terminal from any directory. The first run uses the `homie` profile and creates `~/.everfleet/homie/identity.key` with mode 0600. The CLI checks the name, prints the agent wallet address and an ETH estimate, and waits for one Ethereum Mainnet transfer. It refreshes the quote after the transfer and asks you to confirm. If you exit, run the same command to resume with the same wallet. The CLI checks for an existing profile in the current directory's `.everfleet` first. Use `--state-dir` to select a directory explicitly. Back up the identity key to retain control of the ENS name and Aleph account.
 
 For a DAO not bundled with Everfleet, enter its deployment manifest path when prompted. The manifest must match the entered address and describe a configured AgentSeat, a DAO-owned ERC-8004 agent ID, and its ENSv2 name. Select the chain's RPC with `--rpc` if it differs from the Sepolia default. The profile keeps a copy of the validated public configuration for reruns and governance.
 
-With an explicit profile name or a noninteractive shell, pass `--arm` to apply changes. For scripts, select the DAO with `--dao <address>` for a bundled deployment or `--deployment <file>` for a custom manifest, and supply `--ens` and `--venice-key-file`. To reuse an agent wallet, pass `--operator-key-file` with a mode-0600 raw hex key or the repository's Foundry JSON key format.
+With an explicit profile name or a noninteractive shell, pass `--arm` to apply changes. For scripts, select the DAO with `--dao <address>` for a bundled deployment or `--deployment <file>` for a custom manifest, and supply `--ens`, `--venice-key-file`, and `--mainnet-max-eth` to approve the quoted budget and launch. To reuse an agent wallet, pass `--operator-key-file` with a mode-0600 raw hex key or the repository's Foundry JSON key format.
 
-- **Ethereum Mainnet** needs USDC for the ENSv2 one-year registration and ETH for gas. The CLI quotes the registration fee live and caps the purchase at 9 USDC by default. Use `--ens-max-usdc` to change the cap. The wallet owns the name and sets its Ethereum address record.
-- **Aleph Cloud** needs credits on the same wallet. The CLI checks the balance and hourly price. Use `--host user@host` to use an existing server.
+- **Ethereum Mainnet** uses an exact-output Uniswap v3 swap for the USDC deficit, with a Chainlink price check and a 1% swap limit. The transfer estimate includes gas and a 5% buffer for price and fee changes. Unspent ETH stays in the agent wallet. The wallet pays the one-year ENS fee, owns the name, and sets its Ethereum address record. The registration price cap defaults to 9 USDC and can be set with `--ens-max-usdc`.
+- **Aleph Cloud** receives USDC from the same wallet. The CLI buys enough to meet the 24-hour minimum for the selected VM and other credit-funded resources on that wallet, then waits for the credit balance to update. The VM uses credits while it runs. Use `--host user@host` to use an existing server.
 - **Venice** needs a user-supplied inference API key. Enter it at the hidden prompt or provide a mode-0600 file with `--venice-key-file`. The CLI checks inference access before provisioning and sends the key to the VM over SSH. [Generate a Venice API key](https://docs.venice.ai/guides/getting-started/generating-api-key)
-- **Sepolia** needs ETH for the VM wallet's gas float. The VM creates its own transaction and ML-DSA keys for the existing DAO-owned ERC-8004 seat, which has its own Sepolia ENS name. The main identity key stays on the machine running the CLI.
+- **Sepolia** gas is needed for DAO setup after the VM and Hermes are running. Pass a funded sponsor with `--dao-gas-sponsor-key-file` or `EVERFLEET_DAO_GAS_SPONSOR_KEY_FILE`. The CLI can also use an existing Sepolia balance on the agent's identity wallet. The VM creates its own transaction and ML-DSA keys for the DAO-owned ERC-8004 seat. The Mainnet identity key stays on the machine running the CLI.
 
 | # | Step | What it does | Skipped when |
 |---|---|---|---|
-| 1 | `preflight` | Check the DAO and deployment chain, hybrid SSH support, VM source, and available funding. Check or register the agent's Mainnet ENS name and verify the user-supplied Venice key. Dry-run checks are read-only. | never |
+| 1 | `preflight` | Check the DAO, hybrid SSH, ENS availability and Aleph pricing. Quote the ETH budget, verify the Venice key, swap ETH for USDC, register ENS and pay for Aleph credits. Dry-run checks are read-only. | never |
 | 2 | `vm` | Generates an ed25519 key, uses `--host` or runs `aleph instance create` (image `ubuntu26`, size `1vcpu-2gb`), requests start, and polls `show --verbose` for networking. The identity key signs for Aleph via the local CLI's environment. | host is in state |
 | 3 | `tee` | Records `tee: none`. SEV-SNP verification is not implemented. | recorded |
 | 4 | `ssh` | Pins the host key, then proves the negotiated KEX equals the required one. | never |
@@ -64,6 +64,8 @@ Exit codes are 0 for success, 1 for failure, 2 for usage, and 3 when funding, EN
 | `--allow-sntrup` | off | Accept `sntrup761x25519-sha512@openssh.com` (hybrid, but not ML-KEM) when the client lacks ML-KEM. |
 | `--host-key-fingerprint` | trust on first use | `SHA256:…` to pin. Nothing attests the host key without a TEE. |
 | `--ens-rpc` | `$ENS_RPC` or public Ethereum RPC | Ethereum Mainnet endpoint for the agent identity. `--rpc` still selects the Sepolia DAO endpoint. |
+| `--mainnet-max-eth` | interactive confirmation | Approves a maximum quoted Mainnet budget in ETH for a scripted launch. |
+| `--dao-gas-sponsor-key-file` | identity wallet | Mode-0600 key file for a wallet authorized to fund the VM wallet on the DAO chain. |
 | `--port`, `--float`, `--state-dir`, `--image`, `--size`, `--rpc`, `--deployment` | | |
 
 ### Security properties

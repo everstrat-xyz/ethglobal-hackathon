@@ -1,5 +1,5 @@
-// `everfleet up <name> [--arm]`: bring an agent from a funded wallet to an attested, DAO-bound seat.
-// Dry-run (default) runs preflight and read-only probes and prints what --arm would do. State lives in
+// `everfleet up`: bring a new agent identity to an attested, DAO-bound seat.
+// Dry-run runs preflight and read-only probes and prints what --arm would do. State lives in
 // <state-dir>/<name>/state.json (public data only: host, fingerprints, public keys, proposal ids).
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -27,8 +27,17 @@ async function withLock(dir, run) {
     if (error.code !== "EEXIST") throw error;
     throw new Error(`an everfleet run holds ${lock}; remove the lock only after confirming its PID has exited`);
   }
+  const release = () => unlinkSync(lock);
+  const onInterrupt = () => { release(); process.exit(130); };
+  const onTerminate = () => { release(); process.exit(143); };
+  process.once("SIGINT", onInterrupt);
+  process.once("SIGTERM", onTerminate);
   try { return await run(); }
-  finally { unlinkSync(lock); }
+  finally {
+    process.removeListener("SIGINT", onInterrupt);
+    process.removeListener("SIGTERM", onTerminate);
+    release();
+  }
 }
 
 /** @returns {Promise<number>} exit code */
@@ -64,7 +73,8 @@ async function runUp({ name, opt, deployment, legacyDao, rpc, log = console.log,
     name, opt, d: deployment, rpc, c: client(rpc), state, statePath, dir, spawn, log, arm,
     floatWei: ethToWei(opt.float ?? "0.01"),
     ssh: { kex: opt.kex ?? "mlkem768x25519-sha256", identity: join(dir, "id_ed25519"), knownHosts: join(dir, "known_hosts"), port: opt.port },
-    fetch: opt.fetch, save, ensRpc: opt["ens-rpc"] ?? process.env.ENS_RPC ?? DEFAULT_ENS_RPC,
+    fetch: opt.fetch, costsFetch: opt.costsFetch, ask: opt.ask, save, interactive: opt.interactive ?? !!process.stdin.isTTY,
+    ensRpc: opt["ens-rpc"] ?? process.env.ENS_RPC ?? DEFAULT_ENS_RPC,
     sleep: opt.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
     keydLib: async () => (keydLib ??= await import("../../vm/keyd.mjs")),
   };

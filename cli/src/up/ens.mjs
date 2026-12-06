@@ -15,7 +15,7 @@ const FACTORY = "0x77510ba162dfea3d8989e3f0928a691b345730d2";
 const RESOLVER_IMPL = "0x565b0f456a04ac9b48758190e90030623cff57c5";
 const RESOLVER_ROOT = "0x1000000000000000000000001111111110000000000000000000000011111111";
 const UNIVERSAL = "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe";
-const USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
+export const USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
 const ZERO = "0x" + "00".repeat(20);
 const EMPTY_REF = "0x" + "00".repeat(32);
 const YEAR = 31536000n;
@@ -38,7 +38,7 @@ function normalizeName(input) {
   return name;
 }
 
-const usdc = (n) => `${n / 1_000_000n}.${String(n % 1_000_000n).padStart(6, "0")}`;
+export const usdc = (n) => `${n / 1_000_000n}.${String(n % 1_000_000n).padStart(6, "0")}`;
 
 function priceCap(value) {
   if (!/^\d+(?:\.\d{1,6})?$/.test(String(value))) throw new Error("--ens-max-usdc takes a USDC amount (up to six decimal places)");
@@ -69,14 +69,27 @@ export async function planEns(ctx) {
     const raw = await ens.call(REGISTRAR, labelCall("getRegisterPrice(string,uint64,address)", label, YEAR, USDC));
     return decodeUint(raw) + decodeUint(raw, 1);
   };
-  if (available) ctx.log(`    ENS ${name} is available — ${usdc(await quote())} USDC for one year, plus Ethereum gas`);
-  return { name, label, owner, available, ens, registrar, ownerOfName, resolveName, quote };
+  const price = async (includeBuffer = false) => {
+    if (!available) return 0n;
+    const cap = priceCap(ctx.opt["ens-max-usdc"] ?? "9");
+    const fee = await quote();
+    if (fee > cap) throw new Error(`${name} costs ${usdc(fee)} USDC, above the ${usdc(cap)} USDC cap (--ens-max-usdc)`);
+    if (!includeBuffer) return fee;
+    const buffered = fee + (fee + 999n) / 1000n;
+    return buffered < cap ? buffered : cap;
+  };
+  if (available) ctx.log(`    ENS ${name} is available — ${usdc(await price())} USDC for one year, plus Ethereum gas`);
+  return { name, label, owner, available, ens, registrar, ownerOfName, resolveName, price };
 }
 
-export async function registerEns(ctx, plan) {
-  const { name, label, available, ens, registrar, quote, ownerOfName, resolveName } = plan;
+export async function registerEns(ctx, plan, approvedPrice) {
+  const { name, label, available, ens, registrar, price, ownerOfName, resolveName } = plan;
   const { sendWith } = await ctx.keydLib();
   const address = ctx.operator;
+  if (!available && sameAddr((await resolveName()).address, address)) {
+    ctx.log(`    ENS verified: ${name} is owned by and resolves to ${address}`);
+    return;
+  }
   const salt = keccak256(`everfleet resolver for ${name}`);
   const resolver = decodeAddress(await ens.call(FACTORY, encodeStatic("predictProxyAddress(address,uint256)", address, salt)));
   const send = async (to, data, description) => {
@@ -85,13 +98,12 @@ export async function registerEns(ctx, plan) {
     ctx.log(`    ${description}: ${receipt.hash}`);
   };
   if (available) {
-    const cap = priceCap(ctx.opt["ens-max-usdc"] ?? "9");
-    const price = await quote();
-    if (price > cap) throw new Error(`${name} costs ${usdc(price)} USDC, above the ${usdc(cap)} USDC cap (--ens-max-usdc)`);
+    const initialPrice = await price();
+    if (initialPrice > approvedPrice) return "ENS price increased. Rerun to review the new budget.";
     const balance = decodeUint(await ens.call(USDC, encodeStatic("balanceOf(address)", address)));
     const gas = BigInt(await ens.rpc("eth_getBalance", [address, "latest"]));
-    if (balance < price || gas === 0n) {
-      return `fund ${address} with at least ${usdc(price)} USDC and ETH for gas on Ethereum Mainnet, then rerun to register ${name}`;
+    if (balance < initialPrice || gas === 0n) {
+      return `wallet ${address} needs ${usdc(initialPrice)} USDC and Ethereum Mainnet gas to register ${name}`;
     }
 
     const path = join(ctx.dir, "ens-commitment.secret");
@@ -116,10 +128,10 @@ export async function registerEns(ctx, plan) {
       if (waits >= 36) return `ENS commitment is still maturing; rerun to finish registering ${name}`;
       await ctx.sleep(5000);
     }
-    const finalPrice = await quote();
-    if (finalPrice > cap || finalPrice > balance) throw new Error("ENS price changed before registration; rerun to review the quote");
+    const finalPrice = await price();
+    if (finalPrice > balance || finalPrice > approvedPrice) return "ENS price increased. Rerun to review the new budget.";
     const allowance = decodeUint(await ens.call(USDC, encodeStatic("allowance(address,address)", address, REGISTRAR)));
-    if (allowance < finalPrice) await send(USDC, encodeStatic("approve(address,uint256)", REGISTRAR, finalPrice), "ENS payment approval");
+    if (allowance !== approvedPrice) await send(USDC, encodeStatic("approve(address,uint256)", REGISTRAR, approvedPrice), "ENS payment approval");
     if (await ens.code(resolver) === "0x") {
       // initialize([(wallet, rootRoles)], []) on the agent's dedicated PermissionedResolver.
       const init = encodeStatic("initialize((address,uint256)[],bytes[])", 64n, 160n, 1n, address, RESOLVER_ROOT, 0n);

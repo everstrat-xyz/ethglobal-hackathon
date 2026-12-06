@@ -22,9 +22,9 @@ const VERIFIER_HEX = resolve(ROOT, "contracts/src/pq/MlDsa44.hex");
 const DEFAULT_PROFILE = "homie";
 const USAGE = `Usage: everfleet <command>
 
-  up                         Start interactive setup or resume the homie profile
+  up                         Fund ENS and Aleph with one ETH transfer and launch a VM
   up [name] --dry-run        Check ENS availability and show the plan
-  up [name] --arm            Apply changes (use --dao and --ens in scripts)
+  up [name] --arm            Apply changes (use --mainnet-max-eth to approve a budget in scripts)
   down <name>                Erase the profile's Aleph VM and stop its billing
   verify [name]              Check the DAO seat and ENS records
   status [--host user@host]  Check hybrid SSH and Venice TLS

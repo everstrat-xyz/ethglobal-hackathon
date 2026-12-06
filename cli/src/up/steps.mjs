@@ -13,8 +13,9 @@ import { join, resolve } from "node:path";
 import { keccak256, encodeStatic, selector, decodeAddress, decodeUint, decodeWord, sameAddr, strip, word } from "../chain.mjs";
 import { KEX_MLKEM, pickKex, remote, ok } from "./ssh.mjs";
 
-import { prepareVenice, readKey, VENICE_KEY_PROBE } from "./secrets.mjs";
-import { planEns, registerEns } from "./ens.mjs";
+import { readKey, VENICE_KEY_PROBE } from "./secrets.mjs";
+import { planEns } from "./ens.mjs";
+import { prepareProviders } from "./funding.mjs";
 export { readKey } from "./secrets.mjs";
 export class Pending extends Error {}
 export const pending = (msg) => { throw new Pending(msg); };
@@ -116,32 +117,11 @@ export const steps = [
         ctx.state.operatorEns = ctx.operatorEns;
         ctx.save();
       }
-      const bal = await balanceOf(ctx, ctx.operator);
-      const agentBalance = ctx.state.agent ? await balanceOf(ctx, ctx.state.agent.agentWallet) : 0n;
       const { maxFeePerGas } = await feeCaps(ctx.c.rpc);
       const attestReserve = ATTEST_GAS * maxFeePerGas;
       ctx.fundWei = attestReserve > ctx.floatWei ? attestReserve : ctx.floatWei;
-      const need = (agentBalance < ctx.fundWei ? ctx.fundWei - agentBalance : 0n) + ethToWei("0.005");
-      const waiting = [];
-      const chain = d.chainId === 11155111 ? "Sepolia" : `chain ${d.chainId}`;
-      if (bal < need) waiting.push(`add at least ${fmtEth(need - bal)} ETH on ${chain} for gas and the VM wallet's float`);
-      if (!opt.host && !hasVm(ctx) && !ctx.state.vmId) {
-        const price = JSON.parse(ok(alephRead(ctx, ["instance", "price", "--size", opt.size ?? "1vcpu-2gb", "--json"]), "Aleph price").stdout);
-        const balance = JSON.parse(ok(alephRead(ctx, ["account", "balance", ctx.operator, "--json"]), "Aleph credit balance").stdout);
-        if (!Number.isFinite(price.total_credits_per_hour) || !Number.isFinite(balance.credits)) {
-          throw new Error("Aleph CLI did not report instance price and account credit balance");
-        }
-        ctx.log(`    Aleph credits: ${balance.credits} available, ${price.total_credits_per_hour} per hour`);
-        if (balance.credits <= 0) waiting.push("add Aleph Cloud credits to the identity wallet");
-      }
-      if (!ctx.arm) {
-        ctx.log(`    Venice: ${await prepareVenice(ctx)}`);
-      } else {
-        const ensFunding = await registerEns(ctx, plan);
-        if (ensFunding) waiting.push(ensFunding);
-        if (waiting.length === 0) ctx.log(`    Venice: ${await prepareVenice(ctx)}`);
-      }
-      if (waiting.length) pending(`identity wallet ${ctx.operator}: ${waiting.join(". ")}. Rerun the same command once ready.`);
+      const waiting = await prepareProviders(ctx, plan, !opt.host && !hasVm(ctx) && !ctx.state.vmId);
+      if (waiting) pending(waiting);
     },
   },
   {
@@ -163,6 +143,7 @@ export const steps = [
         if (typeof id !== "string" || !/^[0-9a-f]{64}$/i.test(id)) throw new Error("Aleph create returned no instance hash; check the wallet's instance list before retrying");
         if (receipt.sender && !sameAddr(receipt.sender, ctx.operator)) throw new Error(`Aleph returned a different signer for instance ${id}`);
         ctx.state.vmId = id.toLowerCase();
+        delete ctx.state.alephCreditPayment;
         ctx.save?.();
         ctx.log(`    instance ${ctx.state.vmId} created (billing until \`everfleet down ${ctx.name}\`)`);
       }
@@ -273,12 +254,20 @@ mv "$tmp" /run/keyd/venice`, { input: key }), "install Venice key");
     id: "fund", title: "gas float to the agent wallet", needsAgent: true,
     async done(ctx) { const b = await balanceOf(ctx, ctx.state.agent.agentWallet); return b >= ctx.fundWei ? `${fmtEth(b)} ETH` : false; },
     async run(ctx) {
-      const { sendWith } = await ctx.keydLib();
+      const { sendWith, addressOf, feeCaps } = await ctx.keydLib();
       const to = ctx.state.agent.agentWallet;
       const balance = await balanceOf(ctx, to);
       if (balance >= ctx.fundWei) return;
       const topUp = ctx.fundWei - balance;
-      const res = await sendWith(ctx.operatorKey, to, "0x", ctx.rpc, topUp);
+      const path = ctx.opt["dao-gas-sponsor-key-file"] ?? process.env.EVERFLEET_DAO_GAS_SPONSOR_KEY_FILE;
+      const key = path ? readKey(path) : ctx.operatorKey;
+      const from = path ? addressOf(key) : ctx.operator;
+      const { maxFeePerGas } = await feeCaps(ctx.c.rpc);
+      if (await balanceOf(ctx, from) < topUp + 21000n * maxFeePerGas) {
+        const chain = ctx.d.chainId === 11155111 ? "Sepolia" : `chain ${ctx.d.chainId}`;
+        return pending(`VM is ready. DAO setup needs a funded ${chain} gas sponsor. Rerun with --dao-gas-sponsor-key-file for a wallet authorized to pay on ${chain}.`);
+      }
+      const res = await sendWith(key, to, "0x", ctx.rpc, topUp, 21000n);
       if (res.status !== "success") throw new Error(`funding tx ${res.hash} ${res.status}`);
       ctx.log(`    funded ${to} ${fmtEth(topUp)} ETH, tx ${res.hash}`);
     },
