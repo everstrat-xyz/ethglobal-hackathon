@@ -389,6 +389,42 @@ test("a validated Venice key is saved once and survives a new CLI invocation", a
   assert.deepEqual(ctx.state, {});
 });
 
+test("interactive DAO gas funding displays the exact shortfall and resumes after a transfer", async () => {
+  const { steps } = await import("./steps.mjs");
+  const wallet = "0x5932268e9e042b18886732e82a052f9901d5592c";
+  const threshold = 10n ** 16n;
+  const balances = [0n, threshold - 1n, new Error("temporary RPC error"), threshold];
+  const logs = [];
+  let waits = 0;
+  const ctx = {
+    d: DEPLOY, opt: {}, interactive: true, fundWei: threshold, state: { agent: { agentWallet: wallet } },
+    operator: OPERATOR, operatorKey: OPKEY, log: (line) => logs.push(line),
+    sleep: async (ms) => { assert.equal(ms, 5000); waits++; },
+    c: { rpc: async (method, [address, tag]) => {
+      assert.equal(method, "eth_getBalance");
+      assert.equal(tag, "latest");
+      if (address === OPERATOR) return "0x0";
+      assert.equal(address, wallet);
+      const balance = balances.shift();
+      if (balance instanceof Error) throw balance;
+      return "0x" + balance.toString(16);
+    } },
+    keydLib: async () => ({
+      addressOf: () => OPERATOR, feeCaps: async () => ({ maxFeePerGas: 1n }),
+      sendWith: async () => assert.fail("a direct deposit needs no sponsor transaction"),
+    }),
+  };
+  await steps.find((step) => step.id === "fund").run(ctx);
+  const out = logs.join("\n");
+  assert.match(out, /Network\s+Ethereum Sepolia \(chain ID 11155111\)/);
+  assert.match(out.toLowerCase(), new RegExp(`recipient\\s+${wallet}`));
+  assert.match(out, /Amount\s+At least 0\.01 test ETH/);
+  assert.match(out, /Still needed.*0\.000000000000000001 test ETH/);
+  assert.match(out, /temporarily unavailable/);
+  assert.match(out, /Continuing DAO setup/);
+  assert.equal(waits, 3);
+});
+
 test("full up pays from ETH, waits for Aleph credits, then resumes without repeating payments", async () => {
   const dir = mkdtempSync(join(tmpdir(), "up-")), logs = [];
   const keyFile = join(dir, "identity.key");
@@ -562,8 +598,9 @@ test("full up pays from ETH, waits for Aleph credits, then resumes without repea
     assert.match(logs.join("\n"), /waiting for Aleph to credit Mainnet payment/);
     assert.equal(creates, 0);
     creditsIndexed = true;
+    options.opt.interactive = false;
     assert.equal(await up(options), EXIT.pending, logs.join("\n"));
-    assert.match(logs.join("\n"), /VM is ready. DAO setup needs a funded Sepolia gas sponsor/);
+    assert.match(logs.join("\n"), /Send at least 0\.016 test ETH to 0x[bB]{40} on Ethereum Sepolia \(chain ID 11155111\)/);
     assert.equal(creates, 1);
     options.opt["dao-gas-sponsor-key-file"] = sponsorFile;
     assert.equal(await up(options), EXIT.pending, logs.join("\n"));

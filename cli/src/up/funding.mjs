@@ -16,7 +16,7 @@ const ALEPH_CREDITS = "0x6b55F32Ea969910838defd03746Ced5E2AE8cB8B";
 const POOL_FEE = 500n;
 const ONE_ETH = 10n ** 18n;
 const FEE_BPS = 10000n;
-const eth = (wei) => `${wei / ONE_ETH}.${String(wei % ONE_ETH).padStart(18, "0").replace(/0+$/, "") || "0"}`;
+export const formatEth = (wei) => `${wei / ONE_ETH}.${String(wei % ONE_ETH).padStart(18, "0").replace(/0+$/, "") || "0"}`;
 const ceilDiv = (value, divisor) => (value + divisor - 1n) / divisor;
 const balanceOfEth = async (ens, address) => BigInt(await ens.rpc("eth_getBalance", [address, "latest"]));
 export const balanceOfUsdc = async (ens, address) => decodeUint(await ens.call(USDC, encodeStatic("balanceOf(address)", address)));
@@ -132,7 +132,7 @@ async function calculateQuote(ctx, plan, creditsToBuy) {
 
 function printQuote(ctx, quote) {
   if (!quote.target) return;
-  ctx.log(`    Mainnet budget: ${eth(quote.target)} ETH including estimated gas. ENS up to ${usdc(quote.ensFee)} USDC, Aleph ${usdc(quote.creditsToBuy)} USDC, swap max ${eth(quote.maxWei)} ETH`);
+  ctx.log(`    Mainnet budget: ${formatEth(quote.target)} ETH including estimated gas. ENS up to ${usdc(quote.ensFee)} USDC, Aleph ${usdc(quote.creditsToBuy)} USDC, swap max ${formatEth(quote.maxWei)} ETH`);
 }
 
 /** Fund and configure providers before starting a VM. Returns a pending reason when funds or indexing are outstanding. */
@@ -172,9 +172,9 @@ export async function prepareProviders(ctx, plan, needsAleph) {
     const deficit = q.target - q.currentEth;
     const buffered = deficit + ceilDiv(q.target, 20n);
     const rounded = ceilDiv(buffered, 10n ** 12n) * 10n ** 12n;
-    return `send about ${eth(rounded)} ETH on Ethereum Mainnet to ${ctx.operator} (one transfer for ENS, Aleph and gas, with a 5% buffer)`;
+    return `send about ${formatEth(rounded)} ETH on Ethereum Mainnet to ${ctx.operator} (one transfer for ENS, Aleph and gas, with a 5% buffer)`;
   };
-  if (cap !== undefined && quote.target > cap) throw new Error(`Mainnet budget exceeds --mainnet-max-eth (${eth(cap)} ETH)`);
+  if (cap !== undefined && quote.target > cap) throw new Error(`Mainnet budget exceeds --mainnet-max-eth (${formatEth(cap)} ETH)`);
   if (quote.currentEth < quote.target) {
     const request = fundingMessage(quote);
     if (!ctx.interactive) return `${request}. Rerun everfleet up after it arrives.`;
@@ -186,12 +186,12 @@ export async function prepareProviders(ctx, plan, needsAleph) {
     if (quote.currentEth < quote.target) return `${fundingMessage(quote)}. Rerun everfleet up after it arrives.`;
     quote = await calculateQuote(ctx, plan, buy);
     printQuote(ctx, quote);
-    if (cap !== undefined && quote.target > cap) throw new Error(`refreshed Mainnet budget exceeds --mainnet-max-eth (${eth(cap)} ETH)`);
+    if (cap !== undefined && quote.target > cap) throw new Error(`refreshed Mainnet budget exceeds --mainnet-max-eth (${formatEth(cap)} ETH)`);
     if (quote.currentEth < quote.target) return "the refreshed quote exceeds the wallet balance. Rerun to review when fees or prices change.";
   }
 
   if ((quote.target || needsAleph) && cap === undefined) {
-    if (!ctx.interactive) return `run interactively or approve the Mainnet budget with --mainnet-max-eth ${eth(quote.target)}`;
+    if (!ctx.interactive) return `run interactively or approve the Mainnet budget with --mainnet-max-eth ${formatEth(quote.target)}`;
     const answer = await (ctx.ask ?? promptLine)(needsAleph ? "Confirm the Mainnet setup and launch the VM? [y/N]: " : "Confirm the Mainnet setup? [y/N]: ");
     if (!/^y(?:es)?$/i.test(answer)) return "Mainnet payments cancelled";
   }

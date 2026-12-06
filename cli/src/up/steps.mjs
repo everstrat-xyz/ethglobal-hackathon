@@ -10,12 +10,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "n
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import { join, resolve } from "node:path";
-import { keccak256, encodeStatic, selector, decodeAddress, decodeUint, decodeWord, sameAddr, strip, word } from "../chain.mjs";
+import { checksumAddress, keccak256, encodeStatic, selector, decodeAddress, decodeUint, decodeWord, sameAddr, strip, word } from "../chain.mjs";
 import { KEX_MLKEM, pickKex, remote, ok, hostFingerprint, probeSsh } from "./ssh.mjs";
 
 import { readKey, VENICE_KEY_PROBE } from "./secrets.mjs";
 import { planEns } from "./ens.mjs";
-import { prepareProviders } from "./funding.mjs";
+import { formatEth as fmtEth, prepareProviders } from "./funding.mjs";
 export { readKey } from "./secrets.mjs";
 export class Pending extends Error {}
 export const pending = (msg) => { throw new Pending(msg); };
@@ -29,10 +29,44 @@ const ATTEST_EVENT = keccak256("PQAttested(address,bytes32,bytes32)");
 const ATTEST_GAS = 16_000_000n;
 
 const ethToWei = (s) => BigInt(Math.round(Number(s) * 1e9)) * 10n ** 9n;
-const fmtEth = (wei) => (Number(wei) / 1e18).toFixed(4);
 
 const rd = (ctx, to, sig, ...a) => ctx.c.call(to, encodeStatic(sig, ...a));
 const balanceOf = async (ctx, a) => BigInt(await ctx.c.rpc("eth_getBalance", [a, "latest"]));
+
+async function waitForDaoGas(ctx, address, balance) {
+  const { chainId } = ctx.d;
+  const chain = chainId === 11155111 ? "Ethereum Sepolia" : chainId === 1 ? "Ethereum Mainnet" : "DAO network";
+  const network = `${chain} (chain ID ${chainId})`;
+  const currency = chainId === 11155111 ? "test ETH" : chainId === 1 ? "ETH" : "native gas tokens";
+  const recipient = checksumAddress(address);
+  const remaining = () => `${fmtEth(ctx.fundWei - balance)} ${currency}`;
+  if (!ctx.interactive) {
+    pending(`Send at least ${remaining()} to ${recipient} on ${network}. Rerun everfleet up after it arrives.`);
+  }
+  ctx.log(`    VM is ready. Fund its wallet to continue DAO setup.
+    Network    ${network}
+    Recipient  ${recipient}
+    Amount     At least ${remaining()}`);
+  if (chainId === 11155111) ctx.log("    Sepolia faucets at https://ethereum.org/developers/docs/networks/#sepolia");
+  ctx.log("    Waiting for the transfer. Ctrl+C to exit and resume later.");
+  let rpcUnavailable = false;
+  while (balance < ctx.fundWei) {
+    await ctx.sleep(5000);
+    let updated;
+    try { updated = await balanceOf(ctx, address); }
+    catch {
+      if (!rpcUnavailable) ctx.log("    The DAO RPC is temporarily unavailable. Still waiting for the transfer.");
+      rpcUnavailable = true;
+      continue;
+    }
+    rpcUnavailable = false;
+    const changed = updated !== balance;
+    balance = updated;
+    if (changed && balance < ctx.fundWei) ctx.log(`    Still needed on ${network}  ${remaining()}`);
+  }
+  ctx.log(`    VM wallet funded with ${fmtEth(balance)} ${currency}. Continuing DAO setup.`);
+}
+
 /** Child env for `aleph`: the operator key reaches it through the environment, never argv. */
 export function alephSign(spawn, key, args) {
   const secret = Buffer.from(key).toString("hex");
@@ -104,7 +138,7 @@ export const steps = [
         ctx.log(`    would create the permanent wallet for ${plan.name} at ${path} and register the name`);
         return;
       }
-      const { addressOf, newWalletKey, feeCaps } = await ctx.keydLib();
+      const { addressOf, newWalletKey } = await ctx.keydLib();
       if (!existing) {
         writeFileSync(path, "0x" + Buffer.from(newWalletKey()).toString("hex") + "\n", { mode: 0o600, flag: "wx" });
       }
@@ -128,9 +162,6 @@ export const steps = [
         ctx.state.operatorEns = ctx.operatorEns;
         ctx.save();
       }
-      const { maxFeePerGas } = await feeCaps(ctx.c.rpc);
-      const attestReserve = ATTEST_GAS * maxFeePerGas;
-      ctx.fundWei = attestReserve > ctx.floatWei ? attestReserve : ctx.floatWei;
       const waiting = await prepareProviders(ctx, plan, !opt.host && !hasVm(ctx) && !ctx.state.vmId);
       if (waiting) pending(waiting);
     },
@@ -277,7 +308,13 @@ mv "$tmp" /run/keyd/venice`, { input: key }), "install Venice key");
   },
   {
     id: "fund", title: "gas float to the agent wallet", needsAgent: true,
-    async done(ctx) { const b = await balanceOf(ctx, ctx.state.agent.agentWallet); return b >= ctx.fundWei ? `${fmtEth(b)} ETH` : false; },
+    async done(ctx) {
+      const { feeCaps } = await ctx.keydLib();
+      const [balance, { maxFeePerGas }] = await Promise.all([balanceOf(ctx, ctx.state.agent.agentWallet), feeCaps(ctx.c.rpc)]);
+      const attestReserve = ATTEST_GAS * maxFeePerGas;
+      ctx.fundWei = attestReserve > ctx.floatWei ? attestReserve : ctx.floatWei;
+      return balance >= ctx.fundWei ? `VM wallet balance ${fmtEth(balance)}` : false;
+    },
     async run(ctx) {
       const { sendWith, addressOf, feeCaps } = await ctx.keydLib();
       const to = ctx.state.agent.agentWallet;
@@ -289,8 +326,7 @@ mv "$tmp" /run/keyd/venice`, { input: key }), "install Venice key");
       const from = path ? addressOf(key) : ctx.operator;
       const { maxFeePerGas } = await feeCaps(ctx.c.rpc);
       if (await balanceOf(ctx, from) < topUp + 21000n * maxFeePerGas) {
-        const chain = ctx.d.chainId === 11155111 ? "Sepolia" : `chain ${ctx.d.chainId}`;
-        return pending(`VM is ready. DAO setup needs a funded ${chain} gas sponsor. Rerun with --dao-gas-sponsor-key-file for a wallet authorized to pay on ${chain}.`);
+        return waitForDaoGas(ctx, to, balance);
       }
       const res = await sendWith(key, to, "0x", ctx.rpc, topUp, 21000n);
       if (res.status !== "success") throw new Error(`funding tx ${res.hash} ${res.status}`);

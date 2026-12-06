@@ -36,7 +36,7 @@ With an explicit profile name or a noninteractive shell, pass `--arm` to apply c
 - **Ethereum Mainnet** uses an exact-output Uniswap v3 swap for the USDC deficit, with a Chainlink price check and a 1% swap limit. The transfer estimate includes gas and a 5% buffer for price and fee changes. Unspent ETH stays in the agent wallet. The wallet pays the one-year ENS fee, owns the name, and sets its Ethereum address record. The registration price cap defaults to 9 USDC and can be set with `--ens-max-usdc`.
 - **Aleph Cloud** receives USDC from the same wallet. The CLI buys enough to meet the 24-hour minimum for the selected VM and other credit-funded resources on that wallet, then waits for the credit balance to update. The VM uses credits while it runs. Use `--host user@host` to use an existing server.
 - **Venice** needs a user-supplied inference API key. Enter it once at the hidden prompt. The CLI verifies inference access and saves the key to the profile's mode-0600 `venice.key` for retries. Use `--venice-key-file` for an externally managed key. To replace the saved key, remove the profile's `venice.key` and rerun `everfleet up`. [Generate a Venice API key](https://docs.venice.ai/guides/getting-started/generating-api-key)
-- **Sepolia** gas is needed for DAO setup after the VM and Hermes are running. Pass a funded sponsor with `--dao-gas-sponsor-key-file` or `EVERFLEET_DAO_GAS_SPONSOR_KEY_FILE`. The CLI can also use an existing Sepolia balance on the agent's identity wallet. The VM creates its own transaction and ML-DSA keys for the DAO-owned ERC-8004 seat. The Mainnet identity key stays on the machine running the CLI.
+- **Sepolia** gas is needed for DAO setup after the VM and Hermes are running. If the VM needs a top-up, the CLI shows the test network, the VM wallet, and the exact shortfall. In a terminal it waits until the balance is sufficient, then continues. Scripts receive the same transfer instructions and exit with code 3. A funded `--dao-gas-sponsor-key-file`, `EVERFLEET_DAO_GAS_SPONSOR_KEY_FILE`, or existing Sepolia balance on the identity wallet can cover this automatically. [Sepolia faucets](https://ethereum.org/developers/docs/networks/#sepolia)
 
 | # | Step | What it does | Skipped when |
 |---|---|---|---|
@@ -49,7 +49,7 @@ With an explicit profile name or a noninteractive shell, pass `--arm` to apply c
 | 7 | `venice` | Sends the inference key over stdin, probes Venice, then installs it at `/run/keyd/venice` on tmpfs. | matching key present on VM |
 | 8 | `agent` | Smoke test on the VM: `hermes-run` must answer `READY` through Venice and the skill must be installed. | never |
 | 9 | `identity` | Confirms the ERC-8004 identity is DAO-owned. It does not register new identities. | never |
-| 10 | `fund` | Tops up the VM wallet to its gas float (`--float`, default 0.01 ETH) or the fee cap for the first PQ attestation, whichever is higher. | wallet already holds the required float |
+| 10 | `fund` | Uses a funded sponsor or waits for a transfer to the VM wallet. The minimum balance is the gas float (`--float`, default 0.01 ETH) or the fee cap for the first PQ attestation, whichever is higher. | wallet already holds the required float |
 | 11 | `governance` | Runs `ops/governance.sh identity`: creates the humanSPP proposal (wallet consent signed in the VM, seat swap, keys, ENS key records). **Stops with exit 3** until humans execute it. | seat already bound to the VM's keys |
 | 12 | `relay` | A guardian transaction: `GuardianRelay.setAgentWallet`, so the agent can self-pause. | relay already lists the wallet |
 | 13 | `attest` | The VM signs a digest with ML-DSA; the agent wallet sends `attestPQ`. Then `verify` runs. | `PQAttested` already logged |
@@ -81,7 +81,7 @@ Rehearsed against a Sepolia fork with a local `sshd` standing in for the VM: [`d
 
 The Ethereum Mainnet fork rehearsal registered a new ENS name, deployed its wallet-owned resolver, and verified the address record. The Sepolia fork ran the DAO approvals, relay update, and real ML-DSA attestation with a simulated VM and Venice connection. Final verification passed 17/17 checks. The native Aleph CLI also returned live pricing and built an instance creation message in dry-run mode.
 
-An earlier Hermes run with this config and persona answered through Venice and ran the skill's validator against the live Sepolia envelope (V1–V6 pass). A live Aleph VM was provisioned and SSH negotiated ML-KEM via its mapped IPv4 port. The live VM bootstrap still needs a full run.
+An earlier local Hermes run validated an intent against the live Sepolia envelope (V1–V6 pass). The live Aleph VM bootstrapped over ML-KEM SSH and Hermes responded through Venice. Live DAO setup is pending.
 
 ### Running it for real
 

@@ -113,7 +113,7 @@ The permission audit found that the Plugin Setup Processor retains `ROOT` and `A
 
 Rehearsal ([`docs/evidence/up-fork-rehearsal.md`](docs/evidence/up-fork-rehearsal.md)): a Sepolia fork, with a local `sshd` standing in for the VM. It ran the real code through keygen in the VM, a DAO proposal created and executed, and a first `attestPQ` accepted by the verifier. `verify` then showed 17/17.
 
-Hermes answered through Venice locally and validated an intent against the live Sepolia envelope. A live Aleph VM was provisioned and SSH negotiated ML-KEM over its mapped IPv4 port. The live VM bootstrap still needs a full run. The VM is labelled `tee: none`.
+Hermes answered through Venice locally and validated an intent against the live Sepolia envelope. The live Aleph VM bootstrapped over ML-KEM SSH and Hermes responded through Venice. Live DAO setup is pending. The VM is labelled `tee: none`.
 
 ## Repository layout
 
