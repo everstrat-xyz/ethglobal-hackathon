@@ -1,0 +1,79 @@
+{
+  "_generated": "Do not edit. Written by cli/scripts/gen-config.ts from the sources below.",
+  "chainId": 11155111,
+  "sources": {
+    "osxCommonsConfigs": {
+      "package": "@aragon/osx-commons-configs@1.4.6",
+      "file": "dist/deployments/json/sepolia.json",
+      "sha256": "a775ff2e74249df84fec083a370f69affbf8cb48987fbb8b9193734e047c6009",
+      "protocolVersion": "v1.4.0"
+    },
+    "uniswap": "cli/config/uniswap.sepolia.json",
+    "g3": "docs/evidence/g2-g3.json",
+    "g3Block": 12276557
+  },
+  "packageVsChain": [
+    "spp setup (latest build 3): package StagedProposalProcessorSetup 0x1B6632D1357D26055D6452E3b3BEBd1c1d982e86, chain 0x598eC34f62E539338A604b6C5523083e1EAED7Cf"
+  ],
+  "osx": {
+    "daoFactory": "0xB815791c233807D39b7430127975244B36C19C8e",
+    "daoRegistry": "0x308a1DC5020c4B5d992F5543a7236c465997fecB",
+    "pluginSetupProcessor": "0xC24188a73dc09aA7C721f96Ad8857B469C01dC9f",
+    "pluginRepoFactory": "0x399Ce2a71ef78bE6890EB628384dD09D4382a7f0",
+    "pluginRepoRegistry": "0x35B62715459cB60bf6dC17fF8cfe138EA305E7Ee",
+    "executor": "0x7a20760b89EF507759DD2c5A0d1f1657614341A9",
+    "conditionFactory": "0x988B0e1542d5e9494897778ebc444E9FfDa58Ddb"
+  },
+  "plugins": {
+    "spp": {
+      "repo": "0xda62D32C14E8CA78958d6fdC0142A575b0cd6Ad4",
+      "release": 1,
+      "build": 3,
+      "setup": "0x598eC34f62E539338A604b6C5523083e1EAED7Cf"
+    },
+    "multisig": {
+      "repo": "0x9e7956C8758470dE159481e5DD0d08F8B59217A2",
+      "release": 1,
+      "build": 3,
+      "setup": "0x58cd7d773389F68250338C13A1BB5662CFBd0C9A"
+    },
+    "admin": {
+      "repo": "0x152c9E28995E418870b85cbbc0AEE4e53020edb2",
+      "release": 1,
+      "build": 2,
+      "setup": "0xda2bAb5554a6f5e655cD0A1B46dcAFBb39742334"
+    }
+  },
+  "uniswap": {
+    "factory": "0x0227628f3F023bb0B980b67D528571c95c6DaC1c",
+    "positionManager": "0x1238536071E1c677A632429e3655c799b22cDA52",
+    "universalRouter": "0x3A9D48AB9751398BbFa63ad67599Bb04e4BdF98b",
+    "weth": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14"
+  },
+  "pool": {
+    "address": "0x3289680dd4d6c10bb19b899729cda5eef58aeff1",
+    "fee": 500,
+    "stable": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+    "weth": "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
+    "cardinality": 900
+  },
+  "erc8004": {
+    "identityRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "reputationRegistry": "0x8004B663056A597Dffe9eCcC1965A193B7388713",
+    "canonical": true,
+    "registryKind": "canonical"
+  },
+  "ens": {
+    "osxRegistry": "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e",
+    "osxDaoRegistrar": "0xf2d594F3C93C19D7B1a6F15B5489FFcE4B01f7dA",
+    "osxPluginRegistrar": "0x95D563382BeD5AcB458759EE05b27DF2CB019Cc7",
+    "osxDaoDomain": "aragon-dao.eth",
+    "v2EthRegistrar": "0xf633e7fc17e2bbe0d0965d18ec1821dcb754a3d3",
+    "v2EthRegistry": "0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4",
+    "v2UniversalResolver": "0x6d80F2172CFdEc5730fE683860C33d26fC42e6F1",
+    "parent": null
+  },
+  "upstream": {
+    "uniswapAi": "989dbafd07009769826f8692fe09b2cb2f686a24"
+  }
+}

@@ -5,3 +5,6 @@ broadcast/*/dry-run/
 .env.*
 *.log
 node_modules/
+.agent/
+.everfleet/
+cli/vm/node_modules/

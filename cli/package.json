@@ -1,0 +1,15 @@
+{
+  "name": "everfleet",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "txtable": "node scripts/txtable.ts",
+    "test": "node --test src/*.test.mjs src/up/*.test.mjs vm/*.test.mjs",
+    "test:scripts": "node --test scripts/*.test.ts",
+    "everfleet": "node src/index.mjs",
+    "audit-permissions": "node src/index.mjs audit-permissions"
+  }
+}
