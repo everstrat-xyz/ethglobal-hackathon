@@ -1,12 +1,14 @@
 # Everstrat, and where Everhomie fits
 
-Everhomie is not a new protocol. It is the next iteration of the agent that already works for **Everstrat**, a live protocol on Ethereum mainnet. This page says what Everstrat is, how it is governed today, which Uniswap strategies it runs, and what Everhomie changes.
+Everhomie is not a new protocol. It is the next iteration of the agent that already works for **[Everstrat](https://everstrat.xyz)**, a live protocol on Ethereum mainnet.
 
-Sources: the public [`everstrat-xyz/governance`](https://github.com/everstrat-xyz/governance) and [`everstrat-xyz/contracts`](https://github.com/everstrat-xyz/contracts) repositories, and the team's own statements. Where a fact can go stale (the strategy set, the Safe owners), the governance repository is the authority, not this page.
+**Links:** [website](https://everstrat.xyz) · [app](https://app.everstrat.xyz) · [docs](https://docs.everstrat.xyz) · [governance record](https://github.com/everstrat-xyz/governance) · [contracts](https://github.com/everstrat-xyz/contracts) · [GitHub org](https://github.com/everstrat-xyz) This page says what Everstrat is, how it is governed today, which Uniswap strategies it runs, and what Everhomie changes.
+
+Sources: the public [`everstrat-xyz/governance`](https://github.com/everstrat-xyz/governance) and [`everstrat-xyz/contracts`](https://github.com/everstrat-xyz/contracts) repositories, the [Everstrat docs](https://docs.everstrat.xyz), and the team's own statements. Where a fact can go stale (the strategy set, the Safe owners), the governance repository is the authority, not this page.
 
 ## What Everstrat is
 
-Everstrat is an ETH-denominated DeFi protocol on **Ethereum mainnet**, live since about mid-2026. Users deposit native ETH into the treasury through a bonding-curve AMM and receive the **EVE** token; they exit by burning EVE for ETH, with exits settled in queued batches. The treasury's ETH is deployed across a small set of **Uniswap v3 liquidity strategies**, and NAV is measured in ETH.
+[Everstrat](https://everstrat.xyz) is an ETH-denominated DeFi protocol on **Ethereum mainnet**, live since about mid-2026. Users deposit native ETH into the treasury through a bonding-curve AMM and receive the **EVE** token; they exit by burning EVE for ETH, with exits settled in queued batches. The treasury's ETH is deployed across a small set of **Uniswap v3 liquidity strategies**, and NAV is measured in ETH.
 
 The protocol is deliberately **fail-closed**: a stale oracle, a reverting strategy NAV, an uncalm Uniswap pool or a pause freezes pricing or operations instead of settling at an untrusted price.
 

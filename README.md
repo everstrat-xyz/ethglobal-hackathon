@@ -2,7 +2,7 @@
 
 Everhomie is an AI agent with a seat in your DAO (the on-chain piece is called `AgentSeat`). It proposes Uniswap v3 liquidity moves. An on-chain **envelope** the agent cannot change decides what executes, and human guardians can veto or pause it.
 
-Built for [ETHGlobal Agentic Markets](https://ethglobal.com) (Ship a Feature track), extending [Everstrat](docs/everstrat.md). The demo is live on **Sepolia**; Everstrat itself is live on **Ethereum mainnet**.
+Built for [ETHGlobal Agentic Markets](https://ethglobal.com) (Ship a Feature track), extending [Everstrat](https://everstrat.xyz). The demo is live on **Sepolia**; Everstrat itself is live on **Ethereum mainnet**.
 
 > **Where it stands (6 Dec 2026).** The DAO, the contracts, the ERC-8004 identity and the ENS name are live. The agent cannot propose yet: two governance proposals (P1, then H1) still have to execute. [Details](#status).
 
@@ -25,7 +25,7 @@ It ships as four parts that work together:
 
 ## Built on Everstrat
 
-[Everstrat](docs/everstrat.md) is a live, ETH-denominated protocol on **Ethereum mainnet**: users deposit ETH for the EVE token, and the treasury is deployed across a set of **Uniswap v3 liquidity strategies** (USDC/WETH 0.3% and 0.01%, WETH/USDT 0.3%, and others over time). It is governed by a 3-of-5 DAO Safe that can only *queue* actions on a 48-hour timelock, with a separate Security Safe that can pause instantly. Everstrat's agent already works within that model: it has no owner key and can only propose, and humans confirm.
+[Everstrat](https://everstrat.xyz) is a live, ETH-denominated protocol on **Ethereum mainnet** ([website](https://everstrat.xyz) · [app](https://app.everstrat.xyz) · [docs](https://docs.everstrat.xyz) · [governance record](https://github.com/everstrat-xyz/governance)): users deposit ETH for the EVE token, and the treasury is deployed across a set of **Uniswap v3 liquidity strategies** (USDC/WETH 0.3% and 0.01%, WETH/USDT 0.3%, and others over time). It is governed by a 3-of-5 DAO Safe that can only *queue* actions on a 48-hour timelock, with a separate Security Safe that can pause instantly. Everstrat's agent already works within that model: it has no owner key and can only propose, and humans confirm.
 
 Everhomie is the next iteration of that agent. It keeps Everstrat's rule, **the model can choose, it can never steal**, and moves the limits from convention into contracts, so a DAO can let the agent do more of the work of running those Uniswap strategies (drafting and pre-checking LP positions and strategy changes) while humans keep control of the limits.
 
