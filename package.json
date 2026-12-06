@@ -1,0 +1,36 @@
+{
+  "name": "everfleet",
+  "version": "0.1.0",
+  "private": true,
+  "bin": {
+    "everfleet": "cli/src/index.mjs"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "files": [
+    "cli/README.md",
+    "cli/src/",
+    "!cli/src/**/*.test.mjs",
+    "cli/ops/",
+    "cli/vm/bootstrap.sh",
+    "cli/vm/keyd.mjs",
+    "cli/vm/package.json",
+    "cli/vm/package-lock.json",
+    "cli/vm/hermes/",
+    "contracts/src/pq/MlDsa44.hex",
+    "deployments/sepolia.json",
+    "deployments/sepolia-original.json",
+    "docs/evidence/ens.json",
+    "skill/skills/dao-liquidity-planner/",
+    "skill/examples/dao.sepolia.json"
+  ],
+  "scripts": {
+    "test": "npm --prefix cli test && npm --prefix cli run test:scripts"
+  },
+  "dependencies": {
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1"
+  }
+}
