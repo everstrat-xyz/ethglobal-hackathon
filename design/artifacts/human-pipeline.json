@@ -1,0 +1,65 @@
+{
+ "chainId": 11155111,
+ "recorded": "2026-12-06",
+ "diagnosis": {
+  "humanSpp.createProposal": "reverts SubProposalCreationFailed(multisig, DaoUnauthorized(dao, where=multisig, who=humanSPP, CREATE_PROPOSAL_PERMISSION)); Multisig CREATE_PROPOSAL is ANY_ADDR + listed-member condition and the SPP is not a member",
+  "humanStage0.voteDuration": "0 -> the Multisig sub-proposal has endDate == startDate; fork: canApprove true in the creation block, false 12 s later",
+  "verifier 0x269A0C6aAcC93ec5235d1a568dAC1F3426dAC5E1": "holds 32 zero bytes: DeployDao passed RUNTIME code to create; every call returns empty, so attestPQ on seat 0x12Edcc80763f9B3D4Fd254c860aF301C589F3811 can never succeed (verifier is immutable)",
+  "multisig EXECUTE on DAO": "Multisig plugin holds EXECUTE on the DAO (target DAO), so 2-of-3 guardians can execute without the timelock; P1 uses exactly this path"
+ },
+ "deployed": {
+  "mldsa44Verifier": {
+   "address": "0x4d1582b45f4aa77b2987132edc99cc4857b1b722",
+   "tx": "0x7e0409194c0d9bb2d395c3d33414e2497e7e4cfaf1923eeee22fb325f51a5b4d",
+   "block": 12281504,
+   "gasUsed": 8385371,
+   "codeMatches": "src/pq/MlDsa44.hex (5289 bytes)"
+  },
+  "agentSeat": {
+   "address": "0x440222fF586178f5C531b08907CA926000fce620",
+   "tx": "0x1ccf17797b9ca25583651c4e6f6a118b68f6a7e8d85bdb417b2fe0b1314281ab",
+   "block": 12281518,
+   "gasUsed": 10000525,
+   "constructor": "same args as 0x12Edcc80763f9B3D4Fd254c860aF301C589F3811 except verifier; pqMode 0 (Enforced), pqSigLen 2420, maxProposalsPerDay 5, agentId/pqPkHash/ensNode 0 (set by H1)"
+  }
+ },
+ "pqPrecheck": {
+  "verifier": "0x4d1582b45f4aa77b2987132edc99cc4857b1b722",
+  "from": "agentWallet",
+  "validSig": "returns 1",
+  "bitFlippedSig": "returns 0",
+  "estimateGas": 13133448,
+  "oldVerifier0x269A": "returns 0x (empty) for both"
+ },
+ "agent": {
+  "wallet": "0x163E486e0E32d5Dc87d5b4148f9E95819d1B682B",
+  "pqAlg": "ML-DSA-44",
+  "pqPkHash": "0x157c253d5fc1b29e28d09b7e988e8f70b819ee1dda94b99ce0a505cfbdfb95b4",
+  "keyFile": "/root/.hermes/keys/agent-seat.json (0600, operator host)"
+ },
+ "txs": {
+  "relay.setAgentWallet(agentWallet)": {
+   "tx": "0x9259d92e333805705842783ff6f1e6f1124c8736a3e7ef9f930d57a5d2630d48",
+   "block": 12281520,
+   "by": "guardian 0xDF897e5a1C17A19a099E6c5B7D741962e1bf96f8",
+   "note": "GuardianRelay authorises setAgentWallet through the guardian condition only; a DAO action reverts Unauthorized"
+  },
+  "P1.create+approve(1/2)": {
+   "tx": "0x7d9c55b9c16b9b4f08231087116096761a9d63d3a56b17406a0f363d1b4e1afc",
+   "block": 12281519,
+   "multisigProposalId": "30905139183249796857413333891069061582484687693934512971072425374702025751770",
+   "actions": [
+    "DAO.grant(multisig, humanSPP, CREATE_PROPOSAL)",
+    "humanSPP.updateStages(stage0.voteDuration=259200; stage1 unchanged: minAdvance 600)"
+   ],
+   "approvals": "1 of 2",
+   "status": "awaiting second guardian"
+  }
+ },
+ "forkRehearsal": {
+  "P1": "second approve(id,true) executes; grant present; stages updated",
+  "H1": "humanSPP.createProposal ok -> 2 sub-approvals -> advance -> advance before the 8004 window reverts -> advance inside [deadline-300, deadline] executes",
+  "H1.result": "getAgentWallet(11998)=agentWallet; new seat agentId 11998, pqPkHash set, keyEpoch 1, ensNode=namehash(homie.everstrat-agents.eth), isMember(agentWallet)=true",
+  "agentPath": "attestPQ status 1 gas 13171104; propose(intent-valid batch) status 1 gas 3583988"
+ }
+}
