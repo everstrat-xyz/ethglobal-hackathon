@@ -76,7 +76,8 @@ contract EnvelopeConditionForkTest is Test {
         meter = new ExecMeter(dao, 0.1 ether, 3, 600);
         env = new EnvelopeCondition(
             dao, spp, NPM, FACTORY, address(meter),
-            address(new MockGuard()), address(new MockSelectors()), WETH, TWAP_WINDOW, CALM_TICKS, 6
+            address(new MockGuard()), address(new MockSelectors()), WETH, TWAP_WINDOW, CALM_TICKS, 6,
+            new address[](0), new EnvelopeCondition.PoolRule[](0)
         );
         vm.prank(dao);
         env.setRule(POOL_500, EnvelopeCondition.PoolRule({

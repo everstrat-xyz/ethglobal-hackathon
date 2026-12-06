@@ -30,6 +30,12 @@ contract MultisigMemberCondition is IPermissionConditionLike {
         multisig = IMultisigLike(_multisig);
     }
 
+    /// @dev `DAO.grantWithCondition` / `applyMultiTargetPermissions` test for the condition's ERC-165 id;
+    ///      without it the install batch fails with `ActionFailed`.
+    function supportsInterface(bytes4 _id) external pure returns (bool) {
+        return _id == type(IPermissionConditionLike).interfaceId || _id == 0x01ffc9a7;
+    }
+
     function isGranted(address, address _who, bytes32, bytes calldata) external view returns (bool) {
         try multisig.isMember(_who) returns (bool member) {
             return member;

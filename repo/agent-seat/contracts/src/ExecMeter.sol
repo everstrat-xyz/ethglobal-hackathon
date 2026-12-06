@@ -13,6 +13,10 @@ contract ExecMeter {
     error TooManyExecs(uint256 execs, uint256 cap);
     error BadTag();
 
+    /// @dev Held by the DAO (the constructor also fixes `dao`). `consume` enforces `msg.sender == dao`
+    ///      directly; the id exists so `setBudget` is a §2.6 matrix row and can carry a condition.
+    bytes32 public constant SET_BUDGET_PERMISSION_ID = keccak256("SET_BUDGET_PERMISSION");
+
     address public immutable dao;
     uint64 public window = 1 days;
     uint32 public maxExecs = 3;

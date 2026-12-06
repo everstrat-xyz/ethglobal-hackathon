@@ -100,11 +100,12 @@ contract AgentSeat {
 
     constructor(
         address dao_, address spp_, address identity_, address envelope_, address guard_,
-        address verifier_, PqMode pqMode_, uint16 pqSigLen_, uint8 maxProposalsPerDay_, uint256 agentId_, bytes32 ensNode_
+        address verifier_, PqMode pqMode_, uint16 pqSigLen_, uint8 maxProposalsPerDay_, uint256 agentId_,
+        bytes32 pqPkHash_, bytes32 ensNode_
     ) {
         dao = dao_; spp = spp_; identity = identity_; envelope = envelope_; guard = guard_;
         verifier = verifier_; pqMode = pqMode_; pqSigLen = pqSigLen_;
-        maxProposalsPerDay = maxProposalsPerDay_; agentId = agentId_; ensNode = ensNode_;
+        maxProposalsPerDay = maxProposalsPerDay_; agentId = agentId_; pqPkHash = pqPkHash_; ensNode = ensNode_;
     }
 
     // ── DAO ─────────────────────────────────────────────────────────────────

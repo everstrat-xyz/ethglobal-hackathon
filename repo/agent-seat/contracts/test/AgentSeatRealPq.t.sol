@@ -52,7 +52,7 @@ contract AgentSeatRealPqTest is Test {
         spp = new MockSpp2();
         seat = new AgentSeat(
             dao, address(spp), address(id), address(env), address(guard),
-            VERIFIER, AgentSeat.PqMode.Enforced, 2420, 5, 1, bytes32(uint256(0xE05))
+            VERIFIER, AgentSeat.PqMode.Enforced, 2420, 5, 1, bytes32(0), bytes32(uint256(0xE05))
         );
         vm.prank(dao);
         seat.setAgentKeys(1, keccak256(pk), 1);

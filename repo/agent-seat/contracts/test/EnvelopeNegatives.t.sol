@@ -35,7 +35,8 @@ contract EnvelopeNegativesTest is Test {
         meter = new ExecMeter(dao, 1e18, 3, 10 minutes);
         env = new EnvelopeCondition(
             dao, spp, address(npm), address(factory), address(meter),
-            address(guard), address(selectors), address(weth), 600, 50, 6
+            address(guard), address(selectors), address(weth), 600, 50, 6,
+            new address[](0), new EnvelopeCondition.PoolRule[](0)
         );
         vm.prank(dao);
         env.setRule(address(pool), EnvelopeCondition.PoolRule({

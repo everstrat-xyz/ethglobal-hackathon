@@ -49,6 +49,9 @@ contract EnvelopeCondition is IPermissionCondition {
     }
 
     bytes32 public constant EXECUTE_PERMISSION_ID = keccak256("EXECUTE_PERMISSION");
+    /// @dev Held by the DAO. `setRule` enforces `msg.sender == dao` directly (§2.3 keeps rules live);
+    ///      the permission id exists so the grant is part of the §2.6 matrix and can carry a condition.
+    bytes32 public constant MANAGE_ENVELOPE_PERMISSION_ID = keccak256("MANAGE_ENVELOPE_PERMISSION");
     bytes4 constant MINT_SEL = 0x88316456; // mint((address,address,uint24,int24,int24,uint256,uint256,uint256,uint256,address,uint256))
     bytes4 constant DECREASE_SEL = 0x0c49ccbe; // decreaseLiquidity((uint256,uint128,uint256,uint256,uint256))
     bytes4 constant COLLECT_SEL = 0xfc6f7865; // collect((uint256,address,uint128,uint128))
@@ -75,11 +78,20 @@ contract EnvelopeCondition is IPermissionCondition {
 
     constructor(
         address dao_, address agentSpp_, address npm_, address factory_, address meter_,
-        address guard_, address selectors_, address weth_, uint256 twapWindow_, int24 calmTicks_, uint8 maxActions_
+        address guard_, address selectors_, address weth_, uint256 twapWindow_, int24 calmTicks_, uint8 maxActions_,
+        address[] memory pools_, PoolRule[] memory initialRules
     ) {
+        require(pools_.length == initialRules.length, "rules length");
         dao = dao_; agentSpp = agentSpp_; npm = npm_; factory = factory_; meter = meter_;
         guard = guard_; guardI = IGuard(guard_); selectors = selectors_; weth = weth_;
         twapWindow = twapWindow_; calmTicks = calmTicks_; maxActions = maxActions_;
+        // Installed here rather than by a follow-up DAO call: `setRule` is DAO-only and the DAO has
+        // not granted anything at prepare time.
+        for (uint256 i = 0; i < pools_.length; i++) {
+            rules[pools_[i]] = initialRules[i];
+            emit RuleSet(pools_[i], initialRules[i].allowed, initialRules[i].minWidth, initialRules[i].maxWidth,
+                initialRules[i].maxCenterDev, initialRules[i].maxAmountWeth);
+        }
     }
 
     // ── admin (DAO) ─────────────────────────────────────────────────────────
