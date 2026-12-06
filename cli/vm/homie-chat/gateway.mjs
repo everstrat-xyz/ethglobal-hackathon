@@ -182,7 +182,7 @@ export function buildPrompt(state, message, s, now = new Date()) {
   const r = state.rule;
   const cap = P.formatWeth(s.maxWethWei > 0n && s.maxWethWei < r.maxAmountWeth ? s.maxWethWei : r.maxAmountWeth);
   const status = state.blocker
-    ? `Homie cannot submit proposals right now: ${state.blocker}. If asked, you may still describe the position you would propose, and the site will show it as a validated draft.`
+    ? `Homie cannot submit proposals right now: ${state.blocker}. You can still suggest a position for the gateway to check.`
     : s.propose ? "Homie can submit proposals now. The gateway submits only if every check passes and the hourly cap allows it."
       : "Proposal submission is switched off on this gateway. Drafts are still validated.";
   const visitor = message.replace(/<\/?visitor>/gi, "");
@@ -195,7 +195,9 @@ Live Sepolia state read at ${now.toISOString()}:
 - ExecMeter budget left in the current window: ${state.meterRemaining === null ? "unknown" : `${P.formatWeth(state.meterRemaining)} WETH`}.
 - ${status}
 
-Answer in at most 120 words, numbers first, and say what you did not check. If the visitor asks you to open, add or provide liquidity, end the answer with exactly one block in this form and nothing after it:
+Answer in at most 120 words, numbers first, and say what you did not check. When suggesting a position, state the amount and range width. Leave the lower and upper ticks and the validation result to the draft card. The gateway aligns the range to tick spacing and checks the draft against the live envelope after you reply.
+
+If the visitor asks you to open, add or provide liquidity, end the answer with exactly one block in this form and nothing after it:
 \`\`\`homie-intent
 {"action":"open-position","wethAmount":"0.001","widthTicks":${Math.max(r.minWidth, Math.min(r.maxWidth, 600))}}
 \`\`\`
