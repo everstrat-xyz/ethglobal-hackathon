@@ -39,7 +39,7 @@ node src/index.mjs up homie \
 | 6 | `keygen` | `keyd init` in the VM: secp256k1 wallet and ML-DSA-44 key. Only public values come back. | never (idempotent) |
 | 7 | `venice` | Sends the Venice key over stdin to `/run/keyd/venice` (tmpfs), then probes the API from the VM. | key present on VM |
 | 8 | `identity` | Confirms the ERC-8004 identity is DAO-owned. It does not register new identities. | never |
-| 9 | `fund` | Sends the gas float (`--float`, default 0.05 ETH) to the agent wallet. | balance ≥ float |
+| 9 | `fund` | Sends the gas float (`--float`, default 0.01 ETH; `attestPQ` is ~13M gas, so check the gas price: about 0.00003 ETH at 0.002 gwei) to the agent wallet. | balance ≥ float |
 | 10 | `governance` | Runs `ops/governance.sh identity`: creates the humanSPP proposal (wallet consent signed in the VM, seat swap, keys, ENS key records). **Stops with exit 3** until humans execute it. | seat already bound to the VM's keys |
 | 11 | `relay` | A guardian transaction: `GuardianRelay.setAgentWallet`, so the agent can self-pause. | relay already lists the wallet |
 | 12 | `attest` | The VM signs a digest with ML-DSA; the agent wallet sends `attestPQ`. Then `verify` runs. | `PQAttested` already logged |

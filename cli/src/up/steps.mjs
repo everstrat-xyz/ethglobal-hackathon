@@ -72,7 +72,7 @@ export const steps = [
         const { addressOf } = await ctx.keydLib();
         ctx.operator = addressOf(ctx.operatorKey);
         const bal = await balanceOf(ctx, ctx.operator);
-        ctx.need = ctx.floatWei + ethToWei("0.01");
+        ctx.need = ctx.floatWei + ethToWei("0.005");
         check("operator funded", bal >= ctx.need, `${ctx.operator} holds ${fmtEth(bal)} ETH, needs ≥ ${fmtEth(ctx.need)} (gas float ${fmtEth(ctx.floatWei)} + fees)`);
       }
 

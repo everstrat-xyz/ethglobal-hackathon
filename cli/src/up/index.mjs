@@ -23,7 +23,7 @@ export async function up({ name, opt, deployment, rpc, log = console.log, spawn 
 
   const ctx = {
     name, opt, d: deployment, rpc, c: client(rpc), state, dir, spawn, log, arm,
-    floatWei: ethToWei(opt.float ?? "0.05"),
+    floatWei: ethToWei(opt.float ?? "0.01"),
     ssh: { kex: opt.kex ?? "mlkem768x25519-sha256", identity: join(dir, "id_ed25519"), knownHosts: join(dir, "known_hosts"), port: opt.port },
     keydLib: async () => (keydLib ??= await import("../../vm/keyd.mjs")),
   };
