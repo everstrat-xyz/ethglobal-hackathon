@@ -118,6 +118,18 @@ Verified: Hermes with the generated config and persona, run locally, answered th
 | [`deployments/`](deployments) | Deployed addresses, read by the CLI. |
 | [`docs/`](docs) | Design, submission pack, evidence, reference material. [Index](docs/README.md) |
 
+## Run an agent
+
+`up` generates a throwaway wallet, asks you to fund it, asks for a Venice API key, then does the rest. It never uses keys that are already on your machine.
+
+```bash
+cd cli/vm && npm ci && cd ..
+node src/index.mjs up homie            # dry-run: prints the wallet address to fund and the plan
+node src/index.mjs up homie --arm      # prompts for the Venice key, then provisions
+```
+
+See [`cli/README.md`](cli/README.md) for what it needs (OpenSSH ≥ 9.9, the `aleph` CLI) and what is verified.
+
 ## Develop
 
 ```bash

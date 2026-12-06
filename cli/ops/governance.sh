@@ -20,8 +20,9 @@ set -euo pipefail
 export PATH=$HOME/.foundry/bin:$PATH
 
 RPC=${RPC:-https://ethereum-sepolia-rpc.publicnode.com}
-DEPLOYER_KEY_FILE=${DEPLOYER_KEY_FILE:-$HOME/.hermes/keys/sepolia-deployer.json}
-AGENT_KEY_FILE=${AGENT_KEY_FILE:-$HOME/.hermes/keys/agent-seat.json}
+DEPLOYER_KEY_FILE=${DEPLOYER_KEY_FILE:?set DEPLOYER_KEY_FILE to a guardian key file (Foundry JSON or bare 0x hex)}
+keyhex() { local f=$1; if head -c1 "$f" | grep -q "{"; then jq -r '.data[0].private_key' "$f"; else tr -d "[:space:]" < "$f"; fi; }
+AGENT_KEY_FILE=${AGENT_KEY_FILE:-}   # only for the legacy local-key flow; `everfleet up` uses AGENT_ADDRESS/AGENT_PQ_PK instead
 DRY=0; [[ " $* " == *" --dry-run "* ]] && DRY=1
 FROM_UNLOCKED=${FROM_UNLOCKED:-}   # fork rehearsal: send as this address with --unlocked
 
@@ -42,10 +43,10 @@ ACT_T='(address,uint256,bytes)[]'
 
 send() { # send <to> <sig> args...
   if [[ -n $FROM_UNLOCKED ]]; then cast send --rpc-url "$RPC" --from "$FROM_UNLOCKED" --unlocked --json "$@"
-  else cast send --rpc-url "$RPC" --private-key "$(jq -r '.data[0].private_key' "$DEPLOYER_KEY_FILE")" --json "$@"; fi
+  else cast send --rpc-url "$RPC" --private-key "$(keyhex "$DEPLOYER_KEY_FILE")" --json "$@"; fi
 }
-me() { if [[ -n $FROM_UNLOCKED ]]; then echo "$FROM_UNLOCKED"; else jq -r '.data[0].address // empty' "$DEPLOYER_KEY_FILE" 2>/dev/null || true; fi; }
-sender() { local a; a=$(me); [[ -n $a ]] && echo "$a" || cast wallet address --private-key "$(jq -r '.data[0].private_key' "$DEPLOYER_KEY_FILE")"; }
+me() { if [[ -n $FROM_UNLOCKED ]]; then echo "$FROM_UNLOCKED"; else true; fi; }
+sender() { local a; a=$(me); [[ -n $a ]] && echo "$a" || cast wallet address --private-key "$(keyhex "$DEPLOYER_KEY_FILE")"; }
 topic1() { jq -r --arg a "${1,,}" '.logs[] | select((.address|ascii_downcase)==$a) | .topics[1]' | head -1; }
 now() { cast block latest -f timestamp --rpc-url "$RPC"; }
 

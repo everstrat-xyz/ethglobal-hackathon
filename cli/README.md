@@ -14,7 +14,7 @@ node src/index.mjs <command>        # or: npm run everfleet -- <command>
 | `audit-permissions [--dao 0x…]` | read, writes `docs/evidence/permissions.json` | Recomputes the permission matrix from chain, asserts the design invariants, prints a sha256. |
 | `status [--host user@host]` | read | Reports the local SSH client's hybrid KEX support, the negotiated KEX to the VM, and a TLS probe of Venice (reported, no PQ claim). |
 | `up <name> [--arm] …` | dry-run by default; `--arm` writes | Brings an agent up. See below. |
-| `down <name> --operator-key-file F` | writes | Erases the VM's data on the Aleph node and forgets the instance, which **stops billing**. |
+| `down <name>` | writes | Erases the VM's data on the Aleph node and forgets the instance, which **stops billing**. |
 | `pause --as <guardian> [--send --key-file F]` | dry-run by default | Simulates, then optionally sends, `GuardianRelay.pause()`. |
 
 ## `everfleet up`
@@ -72,10 +72,17 @@ Also verified: Hermes with this exact config and persona, in a throwaway home, a
 
 Not verified: a real Aleph instance (no funded account yet), `bootstrap.sh` on a real VM, ML-KEM (needs OpenSSH ≥ 9.9 on the operator side).
 
+### Keys and money: nothing of yours is used
+
+- **Operator wallet.** `up` generates a throwaway wallet for each agent at `.everfleet/<name>/operator.key` (mode 0600, git-ignored). If it is short of funds, `up` prints its address and what to send, then exits 3. Rerun the same command once funded. Keep the key until you have run `down` and recovered leftovers. `--operator-key-file` lets you use your own key instead; it is never the default.
+- **Venice key.** Taken from `--venice-key-file`, then `$VENICE_API_KEY`, then a hidden prompt in a terminal. It is checked against Venice **before** any VM is created, then pushed to the VM over stdin. Nothing is read from `~/.hermes` or any other tool's config.
+- **Guardian key.** Creating the grant proposal and `GuardianRelay.setAgentWallet` need a Multisig member, which the throwaway wallet is not. Pass `--guardian-key-file`, or `up` stops with exit 3 and the exact action a guardian must take.
+- **What the wallet pays for.** Sepolia gas and the agent wallet's float (ETH, from any faucet), and the Aleph VM (ALEPH tokens or credits on Ethereum; `up` cannot check that balance). I have not found a way to pay Venice from a wallet, so its key stays yours to supply.
+
 ### Running it for real
 
 - Run `up` from a machine with **glibc ≥ 2.38** (the `aleph` binary needs it) and **OpenSSH ≥ 9.9** (ML-KEM). A current Ubuntu 26.04 or macOS machine works.
-- The operator key must be funded on Sepolia (a few cents of gas) **and** be an Aleph account with credits or ALEPH, which is the real-money part. `aleph instance price --size 1vcpu-2gb` shows the cost.
+- Fund the generated operator wallet as described above. `aleph instance price --size 1vcpu-2gb` shows the VM cost.
 - Run `everfleet down <name>` when you are done, or the instance keeps billing.
 
 ## Layout

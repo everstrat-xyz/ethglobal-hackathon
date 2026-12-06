@@ -116,7 +116,7 @@ try {
     console.log(`wrote ${out}\nsha256 ${sha256}`);
     code = body.checks.every((c) => c.pass) ? 0 : 1;
   } else {
-    console.error("usage: everfleet <verify [name] | status [--host h] | up <name> [--arm] [...] | down <name> --operator-key-file F | pause --as <guardian> [--send --key-file f] | audit-permissions [--dao 0x…]> [--rpc URL]");
+    console.error("usage: everfleet <verify [name] | status [--host h] | up <name> [--arm] [...] | down <name> | pause --as <guardian> [--send --key-file f] | audit-permissions [--dao 0x…]> [--rpc URL]");
   }
 } catch (e) {
   console.error(`everfleet: ${e.message}`);

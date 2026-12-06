@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pickKex, negotiatedKex, remote, sshArgs, KEX_MLKEM, KEX_SNTRUP } from "./ssh.mjs";
@@ -91,7 +91,7 @@ test("preflight fails closed: unfunded operator, group-readable key file, client
       keydLib: { addressOf: () => "0x" + "aa".repeat(20) } });
     const out = logs.join("\n");
     assert.equal(code, EXIT.failed);
-    assert.match(out, /FAIL operator funded/); assert.match(out, /FAIL ssh hybrid KEX/); assert.match(out, /FAIL venice key file — .*readable by group/);
+    assert.match(out, /WAIT operator funded/); assert.match(out, /FAIL ssh hybrid KEX/); assert.match(out, /FAIL venice key — .*readable by group/);
   } finally { restore(); }
 });
 
@@ -106,7 +106,7 @@ test("Venice key travels on stdin only: never in argv, state or logs", async () 
   writeFileSync(keyFile, SECRET + "\n", { mode: 0o600 });
   const seen = [], logs = [];
   const spawn = (cmd, args, o = {}) => { seen.push({ cmd, args, input: o.input }); return { code: 0, stdout: args.join(" ").includes("curl") ? "200" : "", stderr: `debug1: kex: algorithm: ${KEX_MLKEM}` }; };
-  const ctx = { spawn, log: (l) => logs.push(l), opt: { "venice-key-file": keyFile }, state: { host: "root@h" }, ssh: { kex: KEX_MLKEM, identity: "/id", knownHosts: "/kh" } };
+  const ctx = { spawn, log: (l) => logs.push(l), opt: { "venice-key-file": keyFile }, veniceKey: SECRET, state: { host: "root@h" }, ssh: { kex: KEX_MLKEM, identity: "/id", knownHosts: "/kh" } };
   await steps.find((s) => s.id === "venice").run(ctx);
   assert.ok(seen.some((c) => c.input === SECRET), "key is sent as stdin");
   assert.ok(!seen.some((c) => c.args.join(" ").includes(SECRET)), "key must not appear in any argv");
@@ -183,4 +183,49 @@ test("down: stops (and keeps state) if the erase fails, so billing is not silent
   const code = await down({ name: "homie", opt: { "state-dir": dir }, log: () => {}, readKeyFile: () => OPKEY, spawn: (c, a) => { calls.push(a[1]); return { code: 1, stdout: "", stderr: "boom" }; } });
   assert.equal(code, EXIT.failed); assert.deepEqual(calls, ["erase"]);
   assert.equal(JSON.parse(readFileSync(join(sd, "state.json"), "utf8")).vmId, HASH);
+});
+
+// ── throwaway wallet and Venice key sourcing ─────────────────────────────────────────────────
+test("operator wallet: generated 0600 on first use, reused after, never overwritten", async () => {
+  const { ensureOperatorWallet } = await import("./secrets.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "ow-")), a = ensureOperatorWallet(dir);
+  assert.equal(a.created, true);
+  assert.equal(statSync(a.path).mode & 0o777, 0o600);
+  const hex = readFileSync(a.path, "utf8").trim();
+  assert.match(hex, /^0x[0-9a-f]{64}$/);
+  const b = ensureOperatorWallet(dir);
+  assert.equal(b.created, false);
+  assert.equal(readFileSync(b.path, "utf8").trim(), hex);
+  assert.notEqual(hex, "0x" + "00".repeat(32));
+});
+
+test("venice key: file > $VENICE_API_KEY > hidden prompt; never ~/.hermes; no key without a terminal is a clear error", async () => {
+  const { getVeniceKey } = await import("./secrets.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "vk-")), f = join(dir, "k");
+  writeFileSync(f, "from-file\n", { mode: 0o600 });
+  assert.deepEqual(await getVeniceKey({ "venice-key-file": f }, { env: { VENICE_API_KEY: "from-env" } }), { key: "from-file", source: f });
+  assert.equal((await getVeniceKey({}, { env: { VENICE_API_KEY: "from-env" } })).key, "from-env");
+  const asked = [];
+  const r = await getVeniceKey({}, { env: {}, tty: true, prompt: async (q) => { asked.push(q); return " typed \n"; } });
+  assert.equal(r.key, "typed"); assert.equal(asked.length, 1);
+  const none = await getVeniceKey({}, { env: { HOME: "/root" }, tty: false });
+  assert.match(none.problem, /VENICE_API_KEY.*--venice-key-file/); assert.ok(!none.key);
+  const noPrompt = await getVeniceKey({}, { env: {}, tty: true, interactive: false, prompt: async () => { throw new Error("must not prompt"); } });
+  assert.ok(noPrompt.problem);
+});
+
+test("up: with no keys given it generates a wallet, shows its address and exits 3 asking for funds; nothing of the operator's is read", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "up-"), { }), logs = [];
+  const restore = stubRpc({ eth_chainId: "0xaa36a7", eth_getBalance: "0x0", eth_call: () => word(DEPLOY.dao) });
+  const spawn = (cmd, args) => ({ code: 0, stdout: cmd === "ssh" && args[0] === "-Q" ? `${KEX_MLKEM}\n` : "", stderr: "OpenSSH_9.9" });
+  let code; try {
+    code = await up({ name: "homie", opt: { "state-dir": dir, host: "root@h", secrets: { env: { VENICE_API_KEY: "sk-x" }, tty: false } }, deployment: DEPLOY, rpc: "http://stub", log: (l) => logs.push(l), spawn });
+  } finally { restore(); }
+  const out = logs.join("\n");
+  assert.equal(code, EXIT.pending, out);
+  assert.match(out, /generated .*operator\.key/);
+  assert.match(out, /Send to 0x[0-9a-fA-F]{40}/);
+  assert.match(out, /ALEPH/);
+  assert.ok(existsSync(join(dir, "homie", "operator.key")));
+  assert.ok(!out.includes(".hermes"));
 });

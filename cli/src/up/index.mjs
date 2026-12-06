@@ -25,6 +25,7 @@ export async function up({ name, opt, deployment, rpc, log = console.log, spawn 
     name, opt, d: deployment, rpc, c: client(rpc), state, dir, spawn, log, arm,
     floatWei: ethToWei(opt.float ?? "0.01"),
     ssh: { kex: opt.kex ?? "mlkem768x25519-sha256", identity: join(dir, "id_ed25519"), knownHosts: join(dir, "known_hosts"), port: opt.port },
+    fetch: opt.fetch, secrets: opt.secrets,
     sleep: opt.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
     keydLib: async () => (keydLib ??= await import("../../vm/keyd.mjs")),
   };
@@ -34,6 +35,7 @@ export async function up({ name, opt, deployment, rpc, log = console.log, spawn 
   log(`  deployment: ${deployment.ensName}, DAO ${deployment.dao}, chain ${deployment.chainId}`);
   let failed = null, preflightFailed = false;
   const results = [];
+  let needFunds = false;
   for (const [i, step] of steps.entries()) {
     const label = `${String(i + 1).padStart(2)} ${step.id.padEnd(10)}`;
     try {
@@ -59,7 +61,11 @@ export async function up({ name, opt, deployment, rpc, log = console.log, spawn 
       results.push([step.id, "ok"]);
     } catch (e) {
       save();
-      if (e instanceof Pending) { log(`${label} PENDING: ${e.message}`); results.push([step.id, "pending"]); failed = { pending: true }; continue; }
+      if (e instanceof Pending) {
+        log(`${label} PENDING: ${e.message}`); results.push([step.id, "pending"]);
+        if (step.id === "preflight" && !arm) needFunds = true; else failed = { pending: true };
+        continue;
+      }
       log(`${label} FAILED: ${e.message}`);
       results.push([step.id, "failed"]);
       if (step.id === "preflight" && !arm) preflightFailed = true; // dry-run still prints the rest of the plan
@@ -71,6 +77,7 @@ export async function up({ name, opt, deployment, rpc, log = console.log, spawn 
   log(results.map(([id, r]) => `${id}:${r}`).join("  "));
   if (failed?.pending) { log("waiting on humans; rerun the same command when the proposal has executed."); return EXIT.pending; }
   if (failed || preflightFailed) return EXIT.failed;
+  if (needFunds) return EXIT.pending;
   if (arm && verify) { log(""); return await verify(state.agent); }
   return EXIT.ok;
 }
@@ -85,7 +92,7 @@ export async function down({ name, opt, log = console.log, spawn = realSpawn, re
   if (!name || !existsSync(statePath)) { log(`everfleet down: no state for "${name}" in ${dir}`); return EXIT.usage; }
   const state = JSON.parse(readFileSync(statePath, "utf8"));
   if (!state.vmId) { log("everfleet down: this agent has no Aleph instance in state (it used --host); nothing to delete"); return EXIT.ok; }
-  const key = readKeyFile(opt["operator-key-file"]);
+  const key = readKeyFile(opt["operator-key-file"] ?? join(dir, "operator.key"));
   const env = { ...process.env, ALEPH_PRIVATE_KEY: "0x" + Buffer.from(key).toString("hex") };
   log(`everfleet down ${name}: instance ${state.vmId}`);
   for (const args of [["instance", "erase", state.vmId], ["instance", "delete", state.vmId, "--yes", "--reason", "everfleet down"]]) {
