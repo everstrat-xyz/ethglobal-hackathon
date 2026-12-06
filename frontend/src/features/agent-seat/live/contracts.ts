@@ -27,6 +27,8 @@ export const proposalCreated = parseAbiItem(
 );
 
 export const multisigAbi = parseAbi([
+  "function multisigSettings() view returns (bool onlyListed, uint16 minApprovals)",
+  "function addresslistLength() view returns (uint256)",
   "function getProposal(uint256 proposalId) view returns (bool executed, uint16 approvals, (uint16 minApprovals, uint64 snapshotBlock, uint64 startDate, uint64 endDate) parameters, (address to, uint256 value, bytes data)[] actions, uint256 allowFailureMap, (address target, uint8 operation) targetConfig)",
   "function isMember(address account) view returns (bool)",
   "function hasApproved(uint256 proposalId, address account) view returns (bool)",

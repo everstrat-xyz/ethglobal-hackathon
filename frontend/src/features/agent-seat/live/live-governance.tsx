@@ -398,7 +398,7 @@ export function LiveGovernance({ active }: { active: boolean }) {
           "flex flex-wrap items-center justify-between gap-3 p-4",
         )}
       >
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <a
             className={linkStyle}
             href={`${explorer}/address/${deployment.dao}`}
@@ -407,10 +407,29 @@ export function LiveGovernance({ active }: { active: boolean }) {
           >
             DAO on Etherscan
           </a>
+          <a
+            className={linkStyle}
+            href={`${explorer}/address/${deployment.multisig}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Multisig on Etherscan
+          </a>
           {snapshot ? (
-            <span className="text-xs text-muted-foreground">
-              Block {snapshot.block.toString()}
-            </span>
+            <>
+              <span className="font-medium tabular-nums">
+                {snapshot.minApprovals} of {snapshot.guardianCount.toString()}{" "}
+                approvals required
+              </span>
+              {currentAccount && correctNetwork && snapshot.isGuardian ? (
+                <span className="text-xs text-muted-foreground">
+                  Guardian wallet
+                </span>
+              ) : null}
+              <span className="text-xs text-muted-foreground">
+                Block {snapshot.block.toString()}
+              </span>
+            </>
           ) : null}
         </div>
         <Button

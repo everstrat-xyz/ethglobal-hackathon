@@ -384,9 +384,38 @@ export async function readGovernance(account?: Address) {
   ]);
   if (chainId !== deployment.chainId)
     throw new Error("The RPC is not on Sepolia.");
-  const refs = await discoverProposals(block.number);
+  const multisig = {
+    address: deployment.multisig,
+    abi: multisigAbi,
+    blockNumber: block.number,
+  } as const;
+  const [refs, settings, guardianCount, isGuardian] = await Promise.all([
+    discoverProposals(block.number),
+    governanceClient.readContract({
+      ...multisig,
+      functionName: "multisigSettings",
+    }),
+    governanceClient.readContract({
+      ...multisig,
+      functionName: "addresslistLength",
+    }),
+    account
+      ? governanceClient.readContract({
+          ...multisig,
+          functionName: "isMember",
+          args: [account],
+        })
+      : false,
+  ]);
   const proposals = await Promise.all(
     refs.slice(0, 25).map((ref) => readProposal(ref, account, block)),
   );
-  return { proposals, block: block.number, account };
+  return {
+    proposals,
+    block: block.number,
+    account,
+    minApprovals: settings[1],
+    guardianCount,
+    isGuardian,
+  };
 }
